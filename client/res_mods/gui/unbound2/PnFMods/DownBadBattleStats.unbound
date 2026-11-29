@@ -1,0 +1,1821 @@
+(def constant DBBS_COMPONENT 'DownBadBattleStats.roster')
+(def constant DBBS_HOTKEY_COMPONENT 'DownBadBattleStats.hotkey')
+(def constant DBBS_MOD_SLUG 'downbad.battle-stats')
+
+(def constant DBBS_KEY_HOTKEY 'downbad.battleStats.general.hotkey')
+(def constant DBBS_KEY_HOTKEY_CURSOR 'downbad.battleStats.general.hotkeyCursor')
+(def constant DBBS_KEY_ALWAYS_BTN 'downbad.battleStats.general.alwaysShowButton')
+(def constant DBBS_KEY_BTN_POS 'downbad.battleStats.general.buttonPos')
+(def constant DBBS_KEY_PANEL_POS 'downbad.battleStats.general.panelPos')
+(def constant DBBS_KEY_LOCK_BTN 'downbad.battleStats.general.lockButtonDrag')
+(def constant DBBS_KEY_LOCK_PANEL 'downbad.battleStats.general.lockPanelDrag')
+(def constant DBBS_KEY_SHOW_SIDEBAR 'downbad.battleStats.general.showSidebar')
+(def constant DBBS_KEY_SHOW_CLAN 'downbad.battleStats.general.showClanTag')
+(def constant DBBS_KEY_DIM_DEAD 'downbad.battleStats.general.dimDeadShips')
+(def constant DBBS_KEY_HL_SELF 'downbad.battleStats.general.highlightSelf')
+
+(def constant DBBS_KEY_BTN_STYLE 'downbad.battleStats.button.style')
+(def constant DBBS_KEY_BTN_IDLE_A 'downbad.battleStats.button.idleAlpha')
+(def constant DBBS_KEY_BTN_SCALE 'downbad.battleStats.button.scale')
+
+(def constant DBBS_KEY_PANEL_W_PCT 'downbad.battleStats.panel.widthPct')
+(def constant DBBS_KEY_PANEL_H_PCT 'downbad.battleStats.panel.heightPct')
+(def constant DBBS_KEY_PANEL_SCALE 'downbad.battleStats.panel.scale')
+(def constant DBBS_KEY_PANEL_BLUR 'downbad.battleStats.panel.useBlur')
+(def constant DBBS_KEY_PANEL_BG_A 'downbad.battleStats.panel.bgAlpha')
+(def constant DBBS_KEY_ROW_STYLE 'downbad.battleStats.panel.rowStyle')
+(def constant DBBS_KEY_ROW_BG_A 'downbad.battleStats.panel.rowBgAlpha')
+
+(def constant DBBS_KEY_CLR_TOP 'downbad.battleStats.color.tierTop')
+(def constant DBBS_KEY_CLR_MID 'downbad.battleStats.color.tierMid')
+(def constant DBBS_KEY_CLR_LOW 'downbad.battleStats.color.tierLow')
+(def constant DBBS_KEY_CLR_BAD 'downbad.battleStats.color.tierBad')
+(def constant DBBS_KEY_CLR_UNK 'downbad.battleStats.color.tierUnknown')
+(def constant DBBS_KEY_CLR_SELF 'downbad.battleStats.color.selfHighlight')
+
+(def macro DBBS_DRAG_SCOPE (_fullKey:expression, _fallbackX:expression, _fallbackY:expression)
+    (macro TT_GET_PREF _varName="'__dbbsPos'" _key="_fullKey")
+    (var __dbbsMouse:gfx = "$datahub.getSingleComponent(CC.mouse)")
+    (var __dbbsMouseActive:bool = "__dbbsMouse ? __dbbsMouse.active : false" (event "__dbbsMouse.evActiveChanged"))
+    (var dragX:number = "null != __dbbsPos && null != __dbbsPos.value && isNumber(__dbbsPos.value.x) ? __dbbsPos.value.x : _fallbackX")
+    (var dragY:number = "null != __dbbsPos && null != __dbbsPos.value && isNumber(__dbbsPos.value.y) ? __dbbsPos.value.y : _fallbackY")
+    (var __dbbsDsE:gfx = "$datahub.getPrimaryEntity(CC.mods_DataComponent, 'modPrefs.dragState')")
+    (var __dbbsDsC:gfx = "__dbbsDsE ? __dbbsDsE.mods_DataComponent : null")
+    (var __dbbsDsD:gfx = "__dbbsDsC ? __dbbsDsC.data : null" (event "__dbbsDsC.evDataChanged"))
+    (var __dbbsDragging:bool = "__dbbsDsD ? __dbbsDsD.isDragging : false")
+)
+
+(def macro DBBS_DRAG_BIND (_fullKey:expression, _enabled:expression)
+    (bindcall externalCall 'direct.action'
+        "['mod.startDragging', [_fullKey, {left: $globalLayoutBounds[0], top: $globalLayoutBounds[1], w: $globalLayoutBounds[2], h: $globalLayoutBounds[3]}]]"
+        init=false watch=false on='mouseDown' (bind enabled "_enabled"))
+    (bindcall externalCall 'direct.action'
+        "['mod.stopDragging', [_fullKey]]"
+        init=false watch=false on='stageMouseUp' (bind enabled "_enabled"))
+    (bindcall externalCall 'direct.action'
+        "['mod.stopDragging', [_fullKey]]"
+        init=false watch=false
+        (bind enabled "_enabled && !__dbbsMouseActive") (bind trigger "__dbbsMouseActive"))
+    (bindcall externalCall 'direct.action'
+        "['mod.reportGeometry', [_fullKey, {w: $globalLayoutBounds[2], h: $globalLayoutBounds[3], pox: dragX - $globalLayoutBounds[0], poy: dragY - $globalLayoutBounds[1]}]]"
+        init=false watch=false on='addedToStage' (event "$evLayoutBoundsChanged") (bind enabled "!__dbbsDragging"))
+)
+
+(def element DBBS_Hud() layout=true
+    (scope
+        (event evDBBS_Toggle)
+        (event evDBBS_Close)
+        (event evDBBS_BtnOver)
+        (event evDBBS_BtnOut)
+        (event evDBBS_BtnDown)
+        (event evDBBS_BtnUp)
+        (event evDBBS_CfgShown)
+        (event evDBBS_CfgHidden)
+
+        # Icon button click pins/unpins the panel; hotkey holds it open while pressed!
+        (var isPinnedOpen:bool = false)
+        (bind isPinnedOpen "!isPinnedOpen" watch=false init=false (event "evDBBS_Toggle"))
+        (bind isPinnedOpen "false" watch=false init=false (event "evDBBS_Close"))
+
+        (var isConfigOpen:bool = false)
+        (bind isConfigOpen "true" watch=false init=false (event "evDBBS_CfgShown"))
+        (bind isConfigOpen "false" watch=false init=false (event "evDBBS_CfgHidden"))
+
+        (var isHover:bool = false)
+        (bind isHover "true" watch=false init=false (event "evDBBS_BtnOver"))
+        (bind isHover "false" watch=false init=false (event "evDBBS_BtnOut"))
+
+        (var isPressed:bool = false)
+        (bind isPressed "true" watch=false init=false (event "evDBBS_BtnDown"))
+        (bind isPressed "false" watch=false init=false (event "evDBBS_BtnUp"))
+
+        (macro DBBS_DRAG_SCOPE _fullKey="DBBS_KEY_BTN_POS" _fallbackX="28" _fallbackY="88")
+        (macro TT_GET_PREF _varName="'pHotkey'" _key="DBBS_KEY_HOTKEY")
+        (macro TT_GET_PREF _varName="'pHotkeyCursor'" _key="DBBS_KEY_HOTKEY_CURSOR")
+        (macro TT_GET_PREF _varName="'pAlwaysBtn'" _key="DBBS_KEY_ALWAYS_BTN")
+        (macro TT_GET_PREF _varName="'pLockBtn'" _key="DBBS_KEY_LOCK_BTN")
+        (macro TT_GET_PREF _varName="'pBtnStyle'" _key="DBBS_KEY_BTN_STYLE")
+        (macro TT_GET_PREF _varName="'pBtnAlpha'" _key="DBBS_KEY_BTN_IDLE_A")
+        (macro TT_GET_PREF _varName="'pBtnScale'" _key="DBBS_KEY_BTN_SCALE")
+        (macro TT_GET_PREF _varName="'pUseBlur'" _key="DBBS_KEY_PANEL_BLUR")
+
+        (var hotkeyCode:number = "null != pHotkey && null != pHotkey.value ? pHotkey.value : 258")
+        (var hotkeyCursor:bool = "null != pHotkeyCursor && null != pHotkeyCursor.value ? pHotkeyCursor.value : false")
+        (var alwaysShowBtn:bool = "null != pAlwaysBtn && null != pAlwaysBtn.value ? pAlwaysBtn.value : false")
+        (var lockBtnDrag:bool = "null != pLockBtn && null != pLockBtn.value ? pLockBtn.value : false")
+        (var btnStyle:number = "null != pBtnStyle && null != pBtnStyle.value ? pBtnStyle.value : 0")
+        (var btnBaseAlpha:number = "null != pBtnAlpha && null != pBtnAlpha.value ? pBtnAlpha.value : 0.72")
+        (var btnScale:number = "null != pBtnScale && null != pBtnScale.value ? pBtnScale.value : 1.0")
+        (var useBlur:bool = "null != pUseBlur && null != pUseBlur.value ? pUseBlur.value : true")
+
+        # Pure pixel sizing (NO scaleX/scaleY transform) — eliminates ALL button shape misalignment!
+        (var btnSize:number = "round(30 * btnScale)")
+        (var isMinimalBtn:bool = "btnStyle == 1")
+        (var btnVisible:bool = "alwaysShowBtn || __dbbsMouseActive")
+
+        (var downX:number = 0)
+        (var downY:number = 0)
+        (bind downX "dragX" watch=false init=false (event "evDBBS_BtnDown"))
+        (bind downY "dragY" watch=false init=false (event "evDBBS_BtnDown"))
+        (var clickMovedSq:number = "(dragX - downX) * (dragX - downX) + (dragY - downY) * (dragY - downY)")
+
+        # Battle stats data watcher
+        (var watcher:gfx = "$datahub.getPrimWatcher(CC.mods_DataComponent, DBBS_COMPONENT)")
+        (var entity:gfx = "watcher.entity" (event "watcher.event"))
+        (var model:gfx = "entity ? entity.mods_DataComponent : null")
+        (var data:gfx = "model ? model.data : null" (event "model.evDataChanged"))
+
+        # Hold-to-show hotkey watcher from Main.py
+        (var hkWatcher:gfx = "$datahub.getPrimWatcher(CC.mods_DataComponent, DBBS_HOTKEY_COMPONENT)")
+        (var hkEntity:gfx = "hkWatcher.entity" (event "hkWatcher.event"))
+        (var hkComp:gfx = "hkEntity ? hkEntity.mods_DataComponent : null")
+        (var hkData:gfx = "hkComp ? hkComp.data : null" (event "hkComp.evDataChanged"))
+        (var hkHeldKey:number = "hkData && hkData.heldKey ? hkData.heldKey : 0")
+        (var hkHeldKeys:array = "hkData && hkData.heldKeys ? hkData.heldKeys : []")
+        (var hkEscSeq:number = "hkData && hkData.escSeq ? hkData.escSeq : 0")
+        (bind isPinnedOpen "false" watch=false init=false (bind trigger "hkEscSeq") (bind enabled "hkEscSeq > 0"))
+        (var isHotkeyHeld:bool = "hotkeyCode > 0 && (hkHeldKey == hotkeyCode || isIn(hotkeyCode, hkHeldKeys))")
+        # Pressing hold-hotkey takes over from a button-pinned panel so releasing it hides the panel!
+        (bind isPinnedOpen "false" watch=false init=false (bind trigger "isHotkeyHeld") (bind enabled "isHotkeyHeld"))
+
+        (var isOpen:bool = "isPinnedOpen || isHotkeyHeld")
+        (var wantCursorHold:bool = "(hotkeyCursor && isHotkeyHeld) || isConfigOpen")
+        (var btnAlpha:number = "isHover || isOpen || isPressed ? min(1.0, btnBaseAlpha + 0.22) : btnBaseAlpha")
+
+        # Mount panel once on first open so subsequent hold/release has 0ms build hitch & smooth fade!
+        (var hasEverOpened:bool = false)
+        (bind hasEverOpened "true" watch=false init=false (bind trigger "isOpen") (bind enabled "isOpen"))
+    )
+
+    # Unified cursor hold: single bindcall passing wantCursorHold avoids dual-bindcall race on trigger!
+    (bindcall externalCall 'direct.action' "['mod.setCursorHold', [wantCursorHold]]"
+        init=false watch=false (bind trigger "wantCursorHold"))
+    (bindcall externalCall 'direct.action' "['mod.setCursorHold', [false]]"
+        init=false watch=false on='removedFromStage')
+
+    # Draggable dock cluster: [Icon-only Frosted Stats Button] + [Bound TT_ConfigButtonElement Gear]
+    # Hidden by default in battle; appears cleanly when holding Ctrl (__dbbsMouseActive)!
+    (block
+        (bind visible "btnVisible")
+        (style
+            (position = "absolute")
+            (bind left "dragX")
+            (bind top "dragY")
+            (bind width "btnSize + 34")
+            (bind height "max(btnSize, 30)")
+        )
+
+        # 1. Pure Icon-Only Translucent Minimalist Skeuomorphic Stats Button
+        (block
+            (style
+                (position = "absolute")
+                (left = 0px)
+                (bind top "round((max(btnSize, 30) - btnSize) / 2)")
+                (bind width "btnSize")
+                (bind height "btnSize")
+                (bind alpha "btnAlpha")
+            )
+
+            # Visual layers (1px press depression, exact pixel alignment)
+            (block
+                (style
+                    (position = "absolute")
+                    (left = 0px)
+                    (bind top "isPressed ? 1px : 0px")
+                    (bind width "btnSize")
+                    (bind height "btnSize")
+                    (hitTest = false)
+                )
+
+                # Native GPU frosted-glass backdrop blur (disabled when button is hidden -> 0 GPU cost!)
+                (controller $Instance renderer='TT_InfotipSystemBlur'
+                    (bind enabled "useBlur && btnVisible")
+                    (exprs (style (zindex = "ZIndex.BACKGROUND")))
+                )
+
+                # Style 0: Minimalist frosted-glass skeuomorphic keycap
+                (block
+                    (bind visible "!isMinimalBtn")
+                    (class $FullsizeAbsolute)
+                    (style (hitTest = false))
+                    (block (class $FullsizeAbsolute) (style (hitTest = false) (backgroundColor = 0x55000000)))
+                    (block
+                        (style
+                            (position = "absolute")
+                            (left = 1px) (right = 1px) (top = 1px) (bottom = 1px)
+                            (hitTest = false)
+                            (bind backgroundColor "isPressed ? 0x88101620 : (isOpen ? 0x7A142230 : (isHover ? 0x681A2535 : 0x54121A24))")
+                        )
+                    )
+                    (block
+                        (style
+                            (position = "absolute")
+                            (left = 1px) (right = 1px) (top = 1px) (height = 1px)
+                            (hitTest = false)
+                            (bind backgroundColor "isPressed ? 0x22000000 : (isOpen ? 0x8838D9F5 : (isHover ? 0x77FFFFFF : 0x48FFFFFF))")
+                        )
+                    )
+                    (block
+                        (style
+                            (position = "absolute")
+                            (left = 1px) (right = 1px) (top = 2px) (height = 42%)
+                            (hitTest = false)
+                            (bind backgroundColor "isPressed ? 0x06000000 : 0x10FFFFFF")
+                        )
+                    )
+                    (block (style (position = "absolute") (left = 1px) (top = 2px) (bottom = 2px) (width = 1px) (hitTest = false) (backgroundColor = 0x26FFFFFF)))
+                    (block
+                        (style
+                            (position = "absolute")
+                            (left = 1px) (right = 1px) (bottom = 1px) (height = 1px)
+                            (hitTest = false)
+                            (bind backgroundColor "isPressed ? 0x22FFFFFF : 0x77000000")
+                        )
+                    )
+                )
+
+                # Style 1: Ultra-minimal frosted glass wireframe
+                (block
+                    (bind visible "isMinimalBtn")
+                    (class $FullsizeAbsolute)
+                    (style (hitTest = false))
+                    (block (class $FullsizeAbsolute) (style (hitTest = false) (bind backgroundColor "isOpen ? 0x4C10202E : 0x330C121C")))
+                    (block (style (position = "absolute") (left = 0px) (right = 0px) (top = 0px) (height = 1px) (hitTest = false) (bind backgroundColor "isOpen ? 0x8838D9F5 : 0x55FFFFFF")))
+                    (block (style (position = "absolute") (left = 0px) (right = 0px) (bottom = 0px) (height = 1px) (hitTest = false) (backgroundColor = 0x33FFFFFF)))
+                    (block (style (position = "absolute") (left = 0px) (top = 0px) (bottom = 0px) (width = 1px) (hitTest = false) (backgroundColor = 0x33FFFFFF)))
+                    (block (style (position = "absolute") (right = 0px) (top = 0px) (bottom = 0px) (width = 1px) (hitTest = false) (backgroundColor = 0x33FFFFFF)))
+                )
+
+                # Centered crisp 3-bar stats chart icon ONLY (no text!)
+                (hblock
+                    (class $FullsizeAbsolute)
+                    (style
+                        (hitTest = false)
+                        (align = "center|middle")
+                        (hgap = 3px)
+                    )
+                    (hblock
+                        (style (height = 14px) (align = "bottom") (hgap = 3px) (hitTest = false))
+                        (block (style (width = 3px) (height = 6px) (bind backgroundColor "isOpen ? 0xFF38D9F5 : 0xCC94A3B8")))
+                        (block (style (width = 3px) (height = 13px) (bind backgroundColor "isOpen ? 0xFFFFFFFF : 0xFFF1F5F9")))
+                        (block (style (width = 3px) (height = 9px) (bind backgroundColor "isOpen ? 0xFF4ADE80 : 0xCC7DD3FC")))
+                    )
+                )
+            )
+
+            # Click + drag hit surface covering the exact icon button
+            (block
+                (class $FullsizeAbsolute)
+                (style
+                    (backgroundColor = 0x01000000)
+                    (hitTest = true)
+                )
+                (dispatch evDBBS_BtnOver args="{}" on='rollOver')
+                (dispatch evDBBS_BtnOut args="{}" on='rollOut')
+                (dispatch evDBBS_BtnDown args="{}" on='mouseDown')
+                (dispatch evDBBS_BtnUp args="{}" on='stageMouseUp')
+                (dispatch evDBBS_Toggle args="{}" on='click' (bind enabled "clickMovedSq < 16"))
+
+                (macro DBBS_DRAG_BIND
+                    _fullKey="DBBS_KEY_BTN_POS"
+                    _enabled="!lockBtnDrag"
+                )
+            )
+        )
+
+        # 2. Native Settings Gear bound directly beside the Stats Icon Button (with clickable header X!)
+        (block
+            (style
+                (position = "absolute")
+                (bind left "btnSize + 4")
+                (bind top "round((max(btnSize, 30) - 30) / 2)")
+                (width = 30px)
+                (height = 30px)
+            )
+            (element DBBS_ConfigButton)
+        )
+    )
+
+    # Info Panel mounted on first open, then smoothly faded via visible + reverse $Animation (0ms hitch!)
+    (controller $Instance renderer='DBBS_Panel'
+        (bind enabled "hasEverOpened")
+        (args _data="data" _isOpen="isOpen")
+    )
+)
+
+(def element DBBS_ConfigButton() layout=true
+    (scope
+        (macro TT_OPENER_SCOPE)
+    )
+    (dispatch evTTSelfHideInfotip args="{}" (bind trigger "isMouseActive"))
+    (dispatch evDBBS_CfgHidden dir="EventDirection.UP" args="{}" on='removedFromStage')
+
+    (style
+        (width = 30px)
+        (height = 30px)
+        (align = "middle|center")
+    )
+
+    (controller $Tooltip
+        (renderer = 'DBBS_ConfigWindow')
+        (macro TT_CONFIG_BEHAVIOUR _position="border" _align="bottom|left")
+        (dispatch evDBBS_CfgShown dir="EventDirection.UP" args="{}" on=evStartShow)
+        (dispatch evDBBS_CfgHidden dir="EventDirection.UP" args="{}" on=evHide)
+    )
+
+    (element TT_ButtonSettingsSmall
+        (bind visible "isMouseActive")
+        (alpha = 0.75)
+    )
+)
+
+(def element DBBS_ConfigWindow() layout=true
+    (scope
+        (event evDBBS_CfgCloseOver)
+        (event evDBBS_CfgCloseOut)
+        (var isCfgCloseHover:bool = false)
+        (bind isCfgCloseHover "true" watch=false init=false (event "evDBBS_CfgCloseOver"))
+        (bind isCfgCloseHover "false" watch=false init=false (event "evDBBS_CfgCloseOut"))
+        (macro TT_GET_REGISTRY)
+    )
+    (style
+        (align = "middle|center")
+        (width = "TT_CONFIG_WINDOW_WIDTH + 4")
+    )
+
+    (element TT_BackgroundElement)
+
+    # Dedicated top header bar ABOVE TT_ModConfigSlot so scrollArea NEVER covers the X close button!
+    (hblock
+        (style
+            (width = "TT_CONFIG_WINDOW_WIDTH")
+            (height = 34px)
+            (paddingLeft = 18px)
+            (paddingRight = 10px)
+            (marginTop = 4px)
+            (align = "middle")
+        )
+        (tf
+            (class $TextDefaultBold17NM)
+            (style
+                (width = "TT_CONFIG_WINDOW_WIDTH - 56")
+                (marginTextTop = 0px)
+                (marginTextBottom = 0px)
+                (hitTest = false)
+                (textColor = 0xFFF8FAFC)
+            )
+            (bind text "'对局战绩统计 · 设置'")
+        )
+        (block
+            (style
+                (width = 24px)
+                (height = 24px)
+                (align = "center|middle")
+                (bind backgroundColor "isCfgCloseHover ? 0xCC7F1D1D : 0x88451A24")
+            )
+            (dispatch evDBBS_CfgCloseOver args="{}" on='rollOver')
+            (dispatch evDBBS_CfgCloseOut args="{}" on='rollOut')
+            (dispatch evDBBS_CfgCloseOut args="{}" on='click')
+            (dispatch evTTUpHideInfotip dir="EventDirection.UP" args="{}" on='click')
+            (block (style (position = "absolute") (left = 0px) (right = 0px) (top = 0px) (height = 1px) (hitTest = false) (bind backgroundColor "isCfgCloseHover ? 0xAAFCA5A5 : 0x55FCA5A5")))
+            (tf
+                (class $TextDefaultBoldNM)
+                (style (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (bind textColor "isCfgCloseHover ? 0xFFFFFFFF : 0xFFFEE2E2"))
+                (bind text "'×'")
+            )
+        )
+    )
+
+    (controller $Repeat renderer='TT_ModConfigSlot'
+        (bind count "mods.length")
+        (args
+            _modData = "mods[$index]"
+            _active  = "mods[$index].slug == DBBS_MOD_SLUG"
+        )
+    )
+)
+
+(def element DBBS_Panel(_data:gfx, _isOpen:bool=true) layout=true
+    (scope
+        (event evDBBS_PanelFirstShow)
+        (event evDBBS_CloseOver)
+        (event evDBBS_CloseOut)
+        (event evDBBS_DragOver)
+        (event evDBBS_DragOut)
+
+        (var isCloseHover:bool = false)
+        (bind isCloseHover "true" watch=false init=false (event "evDBBS_CloseOver"))
+        (bind isCloseHover "false" watch=false init=false (event "evDBBS_CloseOut"))
+        (bind isCloseHover "false" watch=false init=false (bind trigger "_isOpen") (bind enabled "!_isOpen"))
+
+        (var isDragHover:bool = false)
+        (bind isDragHover "true" watch=false init=false (event "evDBBS_DragOver"))
+        (bind isDragHover "false" watch=false init=false (event "evDBBS_DragOut"))
+        (bind isDragHover "false" watch=false init=false (bind trigger "_isOpen") (bind enabled "!_isOpen"))
+
+        # Interruptible scope-var fade + vertical glide (0 race conditions, smooth mid-flight reversal!)
+        (var panelAnimAlpha:number = 0 watch=false)
+        (var panelAnimY:number = -10 watch=false)
+        (var isPanelVisible:bool = "panelAnimAlpha > 0.01")
+
+        (controller $Animation
+            (bindcall play
+                id       = 'dbbsPanelFade'
+                duration = 0.22
+                to       = "{ panelAnimAlpha: _isOpen ? 1.0 : 0.0, panelAnimY: _isOpen ? 0 : -10 }"
+                easing   = "Easing.cubic_out"
+                action   = "killAll"
+                init     = false
+                watch    = false
+                (event "evDBBS_PanelFirstShow")
+                (bind trigger "_isOpen")
+            )
+        )
+        (macro DBBS_DRAG_SCOPE _fullKey="DBBS_KEY_PANEL_POS" _fallbackX="60" _fallbackY="96")
+        (macro TT_GET_PREF _varName="'pLockPanel'" _key="DBBS_KEY_LOCK_PANEL")
+        (macro TT_GET_PREF _varName="'pShowSidebar'" _key="DBBS_KEY_SHOW_SIDEBAR")
+        (macro TT_GET_PREF _varName="'pShowClan'" _key="DBBS_KEY_SHOW_CLAN")
+        (macro TT_GET_PREF _varName="'pDimDead'" _key="DBBS_KEY_DIM_DEAD")
+        (macro TT_GET_PREF _varName="'pHlSelf'" _key="DBBS_KEY_HL_SELF")
+
+        (macro TT_GET_PREF _varName="'pPanelWPct'" _key="DBBS_KEY_PANEL_W_PCT")
+        (macro TT_GET_PREF _varName="'pPanelHPct'" _key="DBBS_KEY_PANEL_H_PCT")
+        (macro TT_GET_PREF _varName="'pPanelScale'" _key="DBBS_KEY_PANEL_SCALE")
+        (macro TT_GET_PREF _varName="'pPanelBlur'" _key="DBBS_KEY_PANEL_BLUR")
+        (macro TT_GET_PREF _varName="'pPanelBgA'" _key="DBBS_KEY_PANEL_BG_A")
+        (macro TT_GET_PREF _varName="'pRowStyle'" _key="DBBS_KEY_ROW_STYLE")
+        (macro TT_GET_PREF _varName="'pRowBgA'" _key="DBBS_KEY_ROW_BG_A")
+
+        (macro TT_GET_PREF _varName="'pClrTop'" _key="DBBS_KEY_CLR_TOP")
+        (macro TT_GET_PREF _varName="'pClrMid'" _key="DBBS_KEY_CLR_MID")
+        (macro TT_GET_PREF _varName="'pClrLow'" _key="DBBS_KEY_CLR_LOW")
+        (macro TT_GET_PREF _varName="'pClrBad'" _key="DBBS_KEY_CLR_BAD")
+        (macro TT_GET_PREF _varName="'pClrUnk'" _key="DBBS_KEY_CLR_UNK")
+        (macro TT_GET_PREF _varName="'pClrSelf'" _key="DBBS_KEY_CLR_SELF")
+
+        (var lockPanelDrag:bool = "null != pLockPanel && null != pLockPanel.value ? pLockPanel.value : false")
+        (var showSidebar:bool = "null != pShowSidebar && null != pShowSidebar.value ? pShowSidebar.value : false")
+        (var showSummaryCards:bool = true)
+        (var showClanTag:bool = "null != pShowClan && null != pShowClan.value ? pShowClan.value : true")
+        (var showShipLine:bool = true)
+        (var dimDeadShips:bool = "null != pDimDead && null != pDimDead.value ? pDimDead.value : true")
+        (var highlightSelf:bool = "null != pHlSelf && null != pHlSelf.value ? pHlSelf.value : true")
+
+        (var widthPct:number = "null != pPanelWPct && null != pPanelWPct.value ? pPanelWPct.value : 100")
+        (var heightPct:number = "null != pPanelHPct && null != pPanelHPct.value ? pPanelHPct.value : 100")
+        (var wFactor:number = "widthPct / 100.0")
+        (var hFactor:number = "heightPct / 100.0")
+        (var panelScale:number = "null != pPanelScale && null != pPanelScale.value ? pPanelScale.value : 1.0")
+
+        (var usePanelBlur:bool = "null != pPanelBlur && null != pPanelBlur.value ? pPanelBlur.value : true")
+        (var panelBgAlpha:number = "null != pPanelBgA && null != pPanelBgA.value ? pPanelBgA.value : 0.62")
+        (var rowStyle:number = "null != pRowStyle && null != pRowStyle.value ? pRowStyle.value : 1")
+        (var rowBgAlpha:number = "null != pRowBgA && null != pRowBgA.value ? pRowBgA.value : 0.55")
+        (var showBattlesCol:bool = true)
+        (var showDamageCol:bool = true)
+
+        # WoWs tier palette: Top=Cyan/Blue, Mid=Green, Low=Yellow, Bad=Red
+        (var clrTop:number = "null != pClrTop && null != pClrTop.value ? pClrTop.value : 0xFF00D4FF")
+        (var clrMid:number = "null != pClrMid && null != pClrMid.value ? pClrMid.value : 0xFF22C55E")
+        (var clrLow:number = "null != pClrLow && null != pClrLow.value ? pClrLow.value : 0xFFEAB308")
+        (var clrBad:number = "null != pClrBad && null != pClrBad.value ? pClrBad.value : 0xFFDC2626")
+        (var clrUnk:number = "null != pClrUnk && null != pClrUnk.value ? pClrUnk.value : 0xFF475569")
+        (var clrSelf:number = "null != pClrSelf && null != pClrSelf.value ? pClrSelf.value : 0xFF38F8FF")
+
+        # Perceptual luminance contrast for tier pills (pure unsigned math, computed once on color change -> 0 per-row cost!)
+        (var topTextClr:number = "((floor(clrTop / 65536) % 256) * 299 + (floor(clrTop / 256) % 256) * 587 + (clrTop % 256) * 114) >= 125000 ? 0xFF0A1018 : 0xFFFFFFFF")
+        (var midTextClr:number = "((floor(clrMid / 65536) % 256) * 299 + (floor(clrMid / 256) % 256) * 587 + (clrMid % 256) * 114) >= 125000 ? 0xFF0A1018 : 0xFFFFFFFF")
+        (var lowTextClr:number = "((floor(clrLow / 65536) % 256) * 299 + (floor(clrLow / 256) % 256) * 587 + (clrLow % 256) * 114) >= 125000 ? 0xFF0A1018 : 0xFFFFFFFF")
+        (var badTextClr:number = "((floor(clrBad / 65536) % 256) * 299 + (floor(clrBad / 256) % 256) * 587 + (clrBad % 256) * 114) >= 125000 ? 0xFF0A1018 : 0xFFFFFFFF")
+        (var unkTextClr:number = "((floor(clrUnk / 65536) % 256) * 299 + (floor(clrUnk / 256) % 256) * 587 + (clrUnk % 256) * 114) >= 125000 ? 0xFF0A1018 : 0xFFFFFFFF")
+
+        (var colorTheme:dict = "{ top: clrTop, mid: clrMid, low: clrLow, bad: clrBad, unknown: clrUnk, self: clrSelf, topText: topTextClr, midText: midTextClr, lowText: lowTextClr, badText: badTextClr, unknownText: unkTextClr }")
+
+        (var hasData:bool = "_data != null")
+        (var startText:str = "hasData && _data.start ? _data.start : ''")
+        (var metaText:str = "hasData && _data.headerMeta ? _data.headerMeta : ''")
+        (var headerSubText:str = "startText != '' ? startText : metaText")
+        (var allyCard:gfx = "hasData ? _data.allyCard : null")
+        (var enemyCard:gfx = "hasData ? _data.enemyCard : null")
+        (var allyRows:array = "hasData && _data.ally ? _data.ally : []")
+        (var enemyRows:array = "hasData && _data.enemy ? _data.enemy : []")
+        (var playerMap:gfx = "hasData ? _data.playerMap : null")
+        (var sidebarData:gfx = "hasData ? _data.sidebar : null")
+
+        # Independent Width (%) drives column widths cleanly without stretching fonts!
+        (var nameColW:number = "round(200 * wFactor)")
+        (var wrColW:number = "round(66 * wFactor)")
+        (var batColW:number = "round(58 * wFactor)")
+        (var dmgColW:number = "round(70 * wFactor)")
+        (var teamWidth:number = "nameColW + 14 + wrColW + (showBattlesCol ? batColW : 0) + (showDamageCol ? dmgColW : 0)")
+        (var sidebarWidth:number = "round(300 * max(0.85, min(1.25, wFactor)))")
+        (var contentWidth:number = "teamWidth * 2 + 10 + (showSidebar ? sidebarWidth + 10 : 0)")
+
+        # Independent Height (%) drives row height cleanly without stretching fonts!
+        (var rowHeightPx:number = "showShipLine ? round(44 * hFactor) : round(28 * hFactor)")
+        (var lineHeightPx:number = "round(19 * hFactor)")
+    )
+
+    # Trigger initial fade-in on root addedToStage (always fires even while child block starts hidden)
+    (dispatch evDBBS_PanelFirstShow args="{}" on='addedToStage' (bind enabled "_isOpen"))
+
+    # Outer unscaled drag anchor + silky-smooth interruptible fade-in / fade-out
+    (block
+        (bind visible "isPanelVisible")
+        (style
+            (position = "absolute")
+            (bind left "max(0, dragX)")
+            (bind top "max(0, dragY)")
+            (bind alpha "panelAnimAlpha")
+            (bind visualOffsetY "panelAnimY")
+            (bind hitTest "_isOpen")
+        )
+
+        # Scaled visual frosted-glass panel
+        (block
+            (style
+                (bind scaleX "panelScale")
+                (bind scaleY "panelScale")
+                (bind width "contentWidth + 24")
+            )
+
+            # Real GPU frosted-glass backdrop blur (fades with panel & disables when hidden -> 0 GPU cost!)
+            (controller $Instance renderer='TT_InfotipSystemBlur'
+                (bind enabled "usePanelBlur && isPanelVisible")
+                (exprs (style (zindex = "ZIndex.BACKGROUND") (bind alpha "panelAnimAlpha")))
+            )
+
+            # Translucent dark glass tint layer (alpha applies ONLY to backdrop!)
+            (block
+                (class $FullsizeAbsolute)
+                (style
+                    (hitTest = false)
+                    (backgroundColor = 0xFF0A1019)
+                    (bind alpha "panelBgAlpha")
+                )
+            )
+
+            # Frosted-glass rim lighting
+            (block (style (position = "absolute") (left = 0px) (right = 0px) (top = 0px) (height = 1px) (hitTest = false) (backgroundColor = 0x55FFFFFF)))
+            (block (style (position = "absolute") (left = 0px) (right = 0px) (bottom = 0px) (height = 1px) (hitTest = false) (backgroundColor = 0x26FFFFFF)))
+            (block (style (position = "absolute") (left = 0px) (top = 0px) (bottom = 0px) (width = 1px) (hitTest = false) (backgroundColor = 0x33FFFFFF)))
+            (block (style (position = "absolute") (right = 0px) (top = 0px) (bottom = 0px) (width = 1px) (hitTest = false) (backgroundColor = 0x26FFFFFF)))
+
+            (block
+                (style
+                    (bind width "contentWidth + 24")
+                    (paddingLeft = 12px)
+                    (paddingRight = 12px)
+                    (paddingTop = 8px)
+                    (paddingBottom = 10px)
+                )
+
+                # Ultra-clean Header Bar: Drag Handle + Title | Close Button ONLY
+                (block
+                    (style
+                        (bind width "contentWidth")
+                        (height = 30px)
+                        (marginBottom = 8px)
+                    )
+
+                    # Drag handle covering title bar (excluding Close button; subtle hover highlight when unlocked)
+                    (block
+                        (style
+                            (position = "absolute")
+                            (left = 0px)
+                            (bind width "contentWidth - 32")
+                            (top = 0px)
+                            (bottom = 0px)
+                            (bind backgroundColor "(!lockPanelDrag && isDragHover) ? 0x1AFFFFFF : 0x01000000")
+                        )
+                        (dispatch evDBBS_DragOver args="{}" on='rollOver')
+                        (dispatch evDBBS_DragOut args="{}" on='rollOut')
+                        (macro DBBS_DRAG_BIND
+                            _fullKey="DBBS_KEY_PANEL_POS"
+                            _enabled="!lockPanelDrag"
+                        )
+                    )
+
+                    (hblock
+                        (style (bind width "contentWidth") (height = 30px) (align = "middle"))
+
+                        # Left: Title & Metadata (strictly bounded so it never crowds Close button)
+                        (hblock
+                            (style (bind width "contentWidth - 28") (height = 30px) (align = "middle") (hgap = 10px) (hitTest = false))
+                            (tf
+                                (class $TextDefaultBold17NM)
+                                (style (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFF8FAFC))
+                                (bind text "'对局战绩统计'")
+                            )
+                            (tf
+                                (bind visible "headerSubText != ''")
+                                (class $TextDefault12NM)
+                                (style
+                                    (bind maxWidth "max(80, contentWidth - 156)")
+                                    (elideMode = true)
+                                    (marginTextTop = 0px)
+                                    (marginTextBottom = 0px)
+                                    (hitTest = false)
+                                    (textColor = 0xFFCBD5E1)
+                                )
+                                (bind text "headerSubText")
+                            )
+                        )
+
+                        # Right: Clean Close Button ONLY (with crisp hover feedback)
+                        (block
+                            (style
+                                (width = 24px)
+                                (height = 22px)
+                                (align = "center|middle")
+                                (bind backgroundColor "isCloseHover ? 0xCC7F1D1D : 0x88451A24")
+                            )
+                            (dispatch evDBBS_CloseOver args="{}" on='rollOver')
+                            (dispatch evDBBS_CloseOut args="{}" on='rollOut')
+                            (dispatch evDBBS_CloseOut args="{}" on='click')
+                            (dispatch evDBBS_Close dir="EventDirection.UP" args="{}" on='click')
+                            (block (style (position = "absolute") (left = 0px) (right = 0px) (top = 0px) (height = 1px) (hitTest = false) (bind backgroundColor "isCloseHover ? 0xAAFCA5A5 : 0x55FCA5A5")))
+                            (tf
+                                (class $TextDefaultBoldNM)
+                                (style (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (bind textColor "isCloseHover ? 0xFFFFFFFF : 0xFFFEE2E2"))
+                                (bind text "'×'")
+                            )
+                        )
+                    )
+
+                    # Header bottom divider
+                    (block
+                        (style
+                            (position = "absolute")
+                            (left = 0px)
+                            (right = 0px)
+                            (bottom = -4px)
+                            (height = 1px)
+                            (hitTest = false)
+                            (backgroundColor = 0x33FFFFFF)
+                        )
+                    )
+                )
+
+                # Main Content: Ally Team | Enemy Team | Optional Right Sidebar
+                (hblock
+                    (style (bind width "contentWidth") (hgap = 10px) (align = "top"))
+
+                    (element DBBS_TeamSection
+                        _isEnemy = "false"
+                        _title = "'我方'"
+                        _accentColor = "0xFF38BDF8"
+                        _card = "allyCard"
+                        _playerMap = "playerMap"
+                        _fallbackRows = "allyRows"
+                        _teamWidth = "teamWidth"
+                        _nameColW = "nameColW"
+                        _wrColW = "wrColW"
+                        _batColW = "batColW"
+                        _dmgColW = "dmgColW"
+                        _rowHeightPx = "rowHeightPx"
+                        _lineHeightPx = "lineHeightPx"
+                        _showCard = "showSummaryCards"
+                        _showClan = "showClanTag"
+                        _showShip = "showShipLine"
+                        _dimDead = "dimDeadShips"
+                        _hlSelf = "highlightSelf"
+                        _rowStyle = "rowStyle"
+                        _rowBgAlpha = "rowBgAlpha"
+                        _showBattles = "showBattlesCol"
+                        _showDmg = "showDamageCol"
+                        _colors = "colorTheme"
+                    )
+
+                    (element DBBS_TeamSection
+                        _isEnemy = "true"
+                        _title = "'敌方'"
+                        _accentColor = "0xFFF87171"
+                        _card = "enemyCard"
+                        _playerMap = "playerMap"
+                        _fallbackRows = "enemyRows"
+                        _teamWidth = "teamWidth"
+                        _nameColW = "nameColW"
+                        _wrColW = "wrColW"
+                        _batColW = "batColW"
+                        _dmgColW = "dmgColW"
+                        _rowHeightPx = "rowHeightPx"
+                        _lineHeightPx = "lineHeightPx"
+                        _showCard = "showSummaryCards"
+                        _showClan = "showClanTag"
+                        _showShip = "showShipLine"
+                        _dimDead = "dimDeadShips"
+                        _hlSelf = "highlightSelf"
+                        _rowStyle = "rowStyle"
+                        _rowBgAlpha = "rowBgAlpha"
+                        _showBattles = "showBattlesCol"
+                        _showDmg = "showDamageCol"
+                        _colors = "colorTheme"
+                    )
+
+                    (controller $Instance renderer='DBBS_Sidebar'
+                        (bind enabled "showSidebar")
+                        (args
+                            _sidebar = "sidebarData"
+                            _width = "sidebarWidth"
+                            _colors = "colorTheme"
+                        )
+                    )
+                )
+            )
+        )
+    )
+)
+
+(def element DBBS_TeamSection(
+    _isEnemy:bool=false,
+    _title:str='',
+    _accentColor:number=0xFFFFFFFF,
+    _card:gfx=null,
+    _playerMap:gfx=null,
+    _fallbackRows:array=[],
+    _teamWidth:number=408,
+    _nameColW:number=200,
+    _wrColW:number=66,
+    _batColW:number=58,
+    _dmgColW:number=70,
+    _rowHeightPx:number=44,
+    _lineHeightPx:number=19,
+    _showCard:bool=true,
+    _showClan:bool=true,
+    _showShip:bool=true,
+    _dimDead:bool=true,
+    _hlSelf:bool=true,
+    _rowStyle:number=1,
+    _rowBgAlpha:number=0.55,
+    _showBattles:bool=true,
+    _showDmg:bool=true,
+    _colors:dict={}
+) layout=true
+    (scope
+        (var avatarColl:gfx = "$datahub.getCollection(CC.avatar)")
+        (var allySorted:gfx = "avatarColl ? avatarColl.getChildByPath('team.ally.sortedAlive') : null")
+        (var enemySorted0:gfx = "avatarColl ? avatarColl.getChildByPath('team.enemy.byTeamsSortedAlive.0') : null")
+        (var enemyAll:gfx = "avatarColl ? avatarColl.getChildByPath('team.enemy') : null")
+        (var activeColl:gfx = "_isEnemy ? (enemySorted0 ? enemySorted0 : enemyAll) : allySorted")
+        (var avatarItems:gfx = "activeColl ? activeColl.items : null" (event "activeColl.evUpdated"))
+        (var useNativeOrder:bool = "avatarItems != null && avatarItems.length > 0")
+    )
+
+    (block
+        (style (bind width "_teamWidth"))
+
+        # Top Summary Card
+        (controller $Instance renderer='DBBS_SummaryCard'
+            (bind enabled "_showCard")
+            (args
+                _title = "_title"
+                _accentColor = "_accentColor"
+                _card = "_card"
+                _width = "_teamWidth"
+            )
+        )
+
+        # Table Column Header
+        (hblock
+            (style
+                (bind width "_teamWidth")
+                (height = 24px)
+                (paddingLeft = 8px)
+                (paddingRight = 6px)
+                (align = "middle")
+                (backgroundColor = 0x660B121D)
+            )
+            (tf
+                (class $TextDefault12NM)
+                (style (bind width "_nameColW") (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFCBD5E1))
+                (bind text "_showShip ? '玩家 / 舰船' : '玩家'")
+            )
+            (tf
+                (class $TextDefault12NM)
+                (style (bind width "_wrColW") (marginTextTop = 0px) (marginTextBottom = 0px) (textAlign = "right") (hitTest = false) (textColor = 0xFFCBD5E1))
+                (bind text "'胜率'")
+            )
+            (tf
+                (bind visible "_showBattles")
+                (class $TextDefault12NM)
+                (style (bind width "_batColW") (marginTextTop = 0px) (marginTextBottom = 0px) (textAlign = "right") (hitTest = false) (textColor = 0xFFCBD5E1))
+                (bind text "'场次'")
+            )
+            (tf
+                (bind visible "_showDmg")
+                (class $TextDefault12NM)
+                (style (bind width "_dmgColW") (marginTextTop = 0px) (marginTextBottom = 0px) (textAlign = "right") (hitTest = false) (textColor = 0xFFCBD5E1))
+                (bind text "'伤害'")
+            )
+        )
+
+        # Primary List: Native CC.avatar In-Game Sorted Order
+        (block
+            (bind visible "useNativeOrder")
+            (style (bind width "_teamWidth"))
+            (controller $Repeat renderer='DBBS_AvatarPlayerRow'
+                (bind count "useNativeOrder ? avatarItems.length : 0")
+                (args
+                    _avatarEntity = "avatarItems[$index]"
+                    _playerMap = "_playerMap"
+                    _rowWidth = "_teamWidth"
+                    _nameColW = "_nameColW"
+                    _wrColW = "_wrColW"
+                    _batColW = "_batColW"
+                    _dmgColW = "_dmgColW"
+                    _rowHeightPx = "_rowHeightPx"
+                    _lineHeightPx = "_lineHeightPx"
+                    _isEnemy = "_isEnemy"
+                    _showClan = "_showClan"
+                    _showShip = "_showShip"
+                    _dimDead = "_dimDead"
+                    _hlSelf = "_hlSelf"
+                    _rowStyle = "_rowStyle"
+                    _rowBgAlpha = "_rowBgAlpha"
+                    _showBattles = "_showBattles"
+                    _showDmg = "_showDmg"
+                    _colors = "_colors"
+                )
+            )
+        )
+
+        # Fallback List
+        (block
+            (bind visible "!useNativeOrder")
+            (style (bind width "_teamWidth"))
+            (controller $Repeat renderer='DBBS_FallbackPlayerRow'
+                (bind count "!useNativeOrder && _fallbackRows ? _fallbackRows.length : 0")
+                (args
+                    _row = "_fallbackRows[$index]"
+                    _rowWidth = "_teamWidth"
+                    _nameColW = "_nameColW"
+                    _wrColW = "_wrColW"
+                    _batColW = "_batColW"
+                    _dmgColW = "_dmgColW"
+                    _rowHeightPx = "_rowHeightPx"
+                    _lineHeightPx = "_lineHeightPx"
+                    _showShip = "_showShip"
+                    _hlSelf = "_hlSelf"
+                    _rowStyle = "_rowStyle"
+                    _rowBgAlpha = "_rowBgAlpha"
+                    _showBattles = "_showBattles"
+                    _showDmg = "_showDmg"
+                    _colors = "_colors"
+                )
+            )
+        )
+    )
+)
+
+(def element DBBS_SummaryCard(_title:str='', _accentColor:number=0xFFFFFFFF, _card:gfx=null, _width:number=408) layout=true
+    (scope
+        (var hasCard:bool = "_card != null")
+        (var acctWr:str = "hasCard && _card.acctWr ? _card.acctWr : '—'")
+        (var acctWrBg:number = "hasCard && _card.acctWrBg ? _card.acctWrBg : 0xCC475569")
+        (var acctBattles:str = "hasCard && _card.acctBattles ? _card.acctBattles : '—'")
+        (var acctDmg:str = "hasCard && _card.acctDmg ? _card.acctDmg : '—'")
+        (var shipWr:str = "hasCard && _card.shipWr ? _card.shipWr : '—'")
+        (var shipWrColor:number = "hasCard && _card.shipWrColor ? _card.shipWrColor : 0xFFCBD5E1")
+        (var shipBattles:str = "hasCard && _card.shipBattles ? _card.shipBattles : '—'")
+        (var shipDmg:str = "hasCard && _card.shipDmg ? _card.shipDmg : '—'")
+        (var innerW:number = "_width - 18")
+        (var tagColW:number = 28)
+        (var wrBoxW:number = "round((innerW - 28) * 0.34)")
+        (var batBoxW:number = "round((innerW - 28) * 0.31)")
+        (var dmgBoxW:number = "innerW - 28 - wrBoxW - batBoxW")
+    )
+
+    (block
+        (style
+            (bind width "_width")
+            (marginBottom = 6px)
+            (paddingLeft = 10px)
+            (paddingRight = 8px)
+            (paddingTop = 6px)
+            (paddingBottom = 7px)
+            (backgroundColor = 0x550C131E)
+        )
+        (block
+            (style (position = "absolute") (left = 0px) (top = 0px) (bottom = 0px) (width = 3px) (hitTest = false) (bind backgroundColor "_accentColor"))
+        )
+
+        # Clean Card Header (no 已查 text!)
+        (block
+            (style (bind width "innerW") (height = 22px) (marginBottom = 4px) (align = "middle"))
+            (tf
+                (class $TextDefaultBoldNM)
+                (style (bind width "innerW") (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (bind textColor "_accentColor"))
+                (bind text "_title + '（平均）'")
+            )
+        )
+
+        # Line 1: Account Averages (3 aligned columns, safe down to 75% width!)
+        (hblock
+            (style (bind width "innerW") (height = 22px) (align = "middle"))
+            (tf
+                (class $TextDefaultBold12NM)
+                (style (bind width "tagColW") (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFF1F5F9))
+                (bind text "'账号'")
+            )
+            (hblock
+                (style (bind width "wrBoxW") (height = 22px) (align = "middle") (hgap = 4px))
+                (tf
+                    (class $TextDefault12NM)
+                    (style (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFF94A3B8))
+                    (bind text "'胜率'")
+                )
+                (block
+                    (style
+                        (minWidth = 52px)
+                        (height = 18px)
+                        (paddingLeft = 4px)
+                        (paddingRight = 4px)
+                        (align = "center|middle")
+                        (bind backgroundColor "acctWrBg")
+                    )
+                    (tf
+                        (class $TextDefaultBold12NM)
+                        (style (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFFFFFFF))
+                        (bind text "acctWr")
+                    )
+                )
+            )
+            (hblock
+                (style (bind width "batBoxW") (height = 22px) (align = "middle") (hgap = 4px))
+                (tf
+                    (class $TextDefault12NM)
+                    (style (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFF94A3B8))
+                    (bind text "'场次'")
+                )
+                (tf
+                    (class $TextDefaultBold12NM)
+                    (style (bind maxWidth "max(36, batBoxW - 30)") (elideMode = true) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFF1F5F9))
+                    (bind text "acctBattles")
+                )
+            )
+            (hblock
+                (style (bind width "dmgBoxW") (height = 22px) (align = "middle") (hgap = 4px))
+                (tf
+                    (class $TextDefault12NM)
+                    (style (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFF94A3B8))
+                    (bind text "'均伤'")
+                )
+                (tf
+                    (class $TextDefaultBold12NM)
+                    (style (bind maxWidth "max(40, dmgBoxW - 30)") (elideMode = true) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFF1F5F9))
+                    (bind text "acctDmg")
+                )
+            )
+        )
+
+        # Line 2: Ship Averages (3 aligned columns matching Line 1)
+        (hblock
+            (style (bind width "innerW") (height = 21px) (marginTop = 2px) (align = "middle"))
+            (tf
+                (class $TextDefaultBold12NM)
+                (style (bind width "tagColW") (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFF1F5F9))
+                (bind text "'舰船'")
+            )
+            (hblock
+                (style (bind width "wrBoxW") (height = 21px) (align = "middle") (hgap = 4px))
+                (tf
+                    (class $TextDefault12NM)
+                    (style (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFF94A3B8))
+                    (bind text "'胜率'")
+                )
+                (tf
+                    (class $TextDefaultBold12NM)
+                    (style (bind maxWidth "max(44, wrBoxW - 30)") (elideMode = true) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (bind textColor "shipWrColor"))
+                    (bind text "shipWr")
+                )
+            )
+            (hblock
+                (style (bind width "batBoxW") (height = 21px) (align = "middle") (hgap = 4px))
+                (tf
+                    (class $TextDefault12NM)
+                    (style (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFF94A3B8))
+                    (bind text "'场次'")
+                )
+                (tf
+                    (class $TextDefault12NM)
+                    (style (bind maxWidth "max(36, batBoxW - 30)") (elideMode = true) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFF1F5F9))
+                    (bind text "shipBattles")
+                )
+            )
+            (hblock
+                (style (bind width "dmgBoxW") (height = 21px) (align = "middle") (hgap = 4px))
+                (tf
+                    (class $TextDefault12NM)
+                    (style (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFF94A3B8))
+                    (bind text "'均伤'")
+                )
+                (tf
+                    (class $TextDefaultBold12NM)
+                    (style (bind maxWidth "max(40, dmgBoxW - 30)") (elideMode = true) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFF1F5F9))
+                    (bind text "shipDmg")
+                )
+            )
+        )
+    )
+)
+
+(def element DBBS_AvatarPlayerRow(
+    _avatarEntity:gfx=null,
+    _playerMap:gfx=null,
+    _rowWidth:number=408,
+    _nameColW:number=200,
+    _wrColW:number=66,
+    _batColW:number=58,
+    _dmgColW:number=70,
+    _rowHeightPx:number=44,
+    _lineHeightPx:number=19,
+    _isEnemy:bool=false,
+    _showClan:bool=true,
+    _showShip:bool=true,
+    _dimDead:bool=true,
+    _hlSelf:bool=true,
+    _rowStyle:number=1,
+    _rowBgAlpha:number=0.55,
+    _showBattles:bool=true,
+    _showDmg:bool=true,
+    _colors:dict={}
+) layout=true
+    (scope
+        (var hasAv:bool = "_avatarEntity != null && _avatarEntity.avatar != null")
+        (var pureName:str = "hasAv ? _avatarEntity.avatar.pureName : ''")
+        (var isBotAv:bool = "hasAv ? _avatarEntity.avatar.isBot : false")
+        (var relation:number = "_avatarEntity && _avatarEntity.relation ? _avatarEntity.relation.value : 1")
+        (var isSelfAv:bool = "relation == SC.Battle.PLAYER_RELATION.SELF")
+        (var isAlive:bool = "_avatarEntity && _avatarEntity.health ? _avatarEntity.health.isAlive : true" (event "_avatarEntity.health.evIsAliveChanged"))
+
+        (var clanId:number = "_avatarEntity && _avatarEntity.clanman ? _avatarEntity.clanman.clanId : 0")
+        (var clanEntity:gfx = "clanId != 0 ? $datahub.getPrimaryEntity(CC.clan, clanId) : null")
+        (var clanTag:str = "clanEntity && clanEntity.clan ? clanEntity.clan.tag : ''")
+
+        (var shipId:number = "hasAv && _avatarEntity.avatar.ship && _avatarEntity.avatar.ship.ref && _avatarEntity.avatar.ship.ref.ship ? _avatarEntity.avatar.ship.ref.ship.id : 0")
+        (var shipEntity:gfx = "shipId != 0 ? $datahub.getPrimaryEntity(CC.ship, shipId) : null")
+        (var shipName:str = "shipEntity && shipEntity.ship ? tr(shipEntity.ship.nameIDS) : ''")
+        (var shipRoman:str = "shipEntity && shipEntity.ship ? shipEntity.ship.levelRome : ''")
+        (var shipType:str = "hasAv && _avatarEntity.avatar.shipType ? _avatarEntity.avatar.shipType : ''")
+        (var shipIconUrl:str = "shipType != '' ? 'url:../service_kit/ship_classes/icon_' + (_isEnemy ? 'enemy_white_' : (isSelfAv ? 'division_' : 'default_')) + toLower(shipType) + '.png' : ''")
+
+        (var statKey:str = "'player_' + pureName")
+        (var row:gfx = "_playerMap && pureName != '' ? _playerMap[statKey] : null")
+        (var displayName:str = "_showClan && clanTag != '' ? '[' + clanTag + '] ' + pureName : pureName")
+        (var shipDisplay:str = "shipName != '' ? (shipRoman != '' ? shipName + ' - ' + shipRoman : shipName) : ''")
+    )
+
+    (element DBBS_PlayerRowView
+        _row = "row"
+        _rowWidth = "_rowWidth"
+        _nameColW = "_nameColW"
+        _wrColW = "_wrColW"
+        _batColW = "_batColW"
+        _dmgColW = "_dmgColW"
+        _rowHeightPx = "_rowHeightPx"
+        _lineHeightPx = "_lineHeightPx"
+        _displayName = "displayName"
+        _shipDisplay = "shipDisplay"
+        _shipIconUrl = "shipIconUrl"
+        _isSelf = "isSelfAv"
+        _isAlive = "isAlive"
+        _isBot = "isBotAv"
+        _showShip = "_showShip"
+        _dimDead = "_dimDead"
+        _hlSelf = "_hlSelf"
+        _rowStyle = "_rowStyle"
+        _rowBgAlpha = "_rowBgAlpha"
+        _showBattles = "_showBattles"
+        _showDmg = "_showDmg"
+        _colors = "_colors"
+    )
+)
+
+(def element DBBS_FallbackPlayerRow(
+    _row:gfx=null,
+    _rowWidth:number=408,
+    _nameColW:number=200,
+    _wrColW:number=66,
+    _batColW:number=58,
+    _dmgColW:number=70,
+    _rowHeightPx:number=44,
+    _lineHeightPx:number=19,
+    _showShip:bool=true,
+    _hlSelf:bool=true,
+    _rowStyle:number=1,
+    _rowBgAlpha:number=0.55,
+    _showBattles:bool=true,
+    _showDmg:bool=true,
+    _colors:dict={}
+) layout=true
+    (scope
+        (var hasRow:bool = "_row != null")
+        (var pName:str = "hasRow && _row.name ? _row.name : ''")
+        (var isSelfRow:bool = "hasRow && _row.isSelf ? true : false")
+        (var isBotRow:bool = "hasRow && _row.isBot ? true : false")
+        (var shipId:number = "hasRow && _row.shipId ? _row.shipId : 0")
+        (var shipEntity:gfx = "shipId != 0 ? $datahub.getPrimaryEntity(CC.ship, shipId) : null")
+        (var shipName:str = "shipEntity && shipEntity.ship ? tr(shipEntity.ship.nameIDS) : ''")
+        (var shipRoman:str = "shipEntity && shipEntity.ship ? shipEntity.ship.levelRome : ''")
+        (var shipDisplay:str = "shipName != '' ? (shipRoman != '' ? shipName + ' - ' + shipRoman : shipName) : ''")
+    )
+
+    (element DBBS_PlayerRowView
+        _row = "_row"
+        _rowWidth = "_rowWidth"
+        _nameColW = "_nameColW"
+        _wrColW = "_wrColW"
+        _batColW = "_batColW"
+        _dmgColW = "_dmgColW"
+        _rowHeightPx = "_rowHeightPx"
+        _lineHeightPx = "_lineHeightPx"
+        _displayName = "pName"
+        _shipDisplay = "shipDisplay"
+        _shipIconUrl = "''"
+        _isSelf = "isSelfRow"
+        _isAlive = "true"
+        _isBot = "isBotRow"
+        _showShip = "_showShip"
+        _dimDead = "false"
+        _hlSelf = "_hlSelf"
+        _rowStyle = "_rowStyle"
+        _rowBgAlpha = "_rowBgAlpha"
+        _showBattles = "_showBattles"
+        _showDmg = "_showDmg"
+        _colors = "_colors"
+    )
+)
+
+(def element DBBS_PlayerRowView(
+    _row:gfx=null,
+    _rowWidth:number=408,
+    _nameColW:number=200,
+    _wrColW:number=66,
+    _batColW:number=58,
+    _dmgColW:number=70,
+    _rowHeightPx:number=44,
+    _lineHeightPx:number=19,
+    _displayName:str='',
+    _shipDisplay:str='',
+    _shipIconUrl:str='',
+    _isSelf:bool=false,
+    _isAlive:bool=true,
+    _isBot:bool=false,
+    _showShip:bool=true,
+    _dimDead:bool=true,
+    _hlSelf:bool=true,
+    _rowStyle:number=1,
+    _rowBgAlpha:number=0.55,
+    _showBattles:bool=true,
+    _showDmg:bool=true,
+    _colors:dict={}
+) layout=true
+    (scope
+        (var hasRow:bool = "_row != null")
+        (var isReady:bool = "hasRow && _row.isReady ? true : false")
+        (var tierLabel:str = "hasRow && _row.tier ? _row.tier : (_isBot ? '电脑' : '未知')")
+        (var tierKey:str = "hasRow && _row.tierKey ? _row.tierKey : 'unknown'")
+        (var statusText:str = "hasRow && _row.statusText ? _row.statusText : (_isBot ? '电脑玩家' : '等待战绩')")
+
+        (var isTopTier:bool = "isReady && tierKey == 'top'")
+        (var isDeadDimmed:bool = "!_isAlive && _dimDead")
+        (var isSelfHighlight:bool = "_hlSelf && _isSelf")
+
+        (var tierColor:number = "tierKey in _colors ? _colors[tierKey] : 0xFF475569")
+        (var tierTextKey:str = "tierKey + 'Text'")
+        (var tierPillTextColor:number = "tierTextKey in _colors ? _colors[tierTextKey] : 0xFF0A1018")
+        (var selfColor:number = "'self' in _colors ? _colors['self'] : 0xFF38F8FF")
+
+        # Full-row tier background linked with dead-player de-focus!
+        (var isTopAliveGlow:bool = "isTopTier && !isDeadDimmed && _rowStyle != 2")
+        (var baseTintColor:number = "isReady ? tierColor : 0xFF1E293B")
+        (var aliveTintAlpha:number = "_rowStyle == 2 ? (isSelfHighlight ? 0.22 : 0.0) : (_rowStyle == 0 ? (isTopTier ? min(0.55, _rowBgAlpha * 0.65) : _rowBgAlpha * 0.42) : (isTopTier ? min(0.84, _rowBgAlpha * 1.30) : _rowBgAlpha))")
+        (var tintAlpha:number = "isDeadDimmed ? (_rowStyle == 2 ? 0.0 : 0.09) : aliveTintAlpha")
+        (var needsScrim:bool = "!isDeadDimmed && isReady && _rowStyle == 1")
+
+        (var acctWr:str = "hasRow && _row.acctWr ? _row.acctWr : '—'")
+        (var acctWrColor:number = "hasRow && _row.acctWrColor ? _row.acctWrColor : 0xFF94A3B8")
+        (var shipWr:str = "hasRow && _row.shipWr ? _row.shipWr : '—'")
+        (var shipWrColor:number = "hasRow && _row.shipWrColor ? _row.shipWrColor : 0xFF94A3B8")
+        (var acctBattles:str = "hasRow && _row.acctBattles ? _row.acctBattles : '—'")
+        (var acctBattlesColor:number = "hasRow && _row.acctBattlesColor ? _row.acctBattlesColor : 0xFFE2E8F0")
+        (var shipBattles:str = "hasRow && _row.shipBattles ? _row.shipBattles : '—'")
+        (var shipBattlesColor:number = "hasRow && _row.shipBattlesColor ? _row.shipBattlesColor : 0xFFCBD5E1")
+        (var acctDmg:str = "hasRow && _row.acctDmg ? _row.acctDmg : '—'")
+        (var shipDmg:str = "hasRow && _row.shipDmg ? _row.shipDmg : '—'")
+
+        (var primaryTextColor:number = "isTopAliveGlow ? 0xFFFFFFFF : 0xFFF8FAFC")
+        (var secondaryTextColor:number = "needsScrim ? 0xFFE2E8F0 : 0xFFCBD5E1")
+        (var statsSpanWidth:number = "_wrColW + (_showBattles ? _batColW : 0) + (_showDmg ? _dmgColW : 0)")
+    )
+
+    (block
+        (style
+            (bind width "_rowWidth")
+            (bind height "_rowHeightPx")
+            (marginTop = 2px)
+        )
+
+        # Translucent dark cell backing
+        (block
+            (class $FullsizeAbsolute)
+            (style (hitTest = false) (backgroundColor = 0x77101824))
+        )
+
+        # Full-row tier color background (extinguishes to 0.09 when dead!)
+        (block
+            (bind visible "tintAlpha > 0.01")
+            (class $FullsizeAbsolute)
+            (style
+                (hitTest = false)
+                (bind backgroundColor "baseTintColor")
+                (bind alpha "tintAlpha")
+            )
+        )
+
+        # Soft dark readability scrim over vivid row colors
+        (block
+            (bind visible "needsScrim")
+            (class $FullsizeAbsolute)
+            (style (hitTest = false) (backgroundColor = 0x52050A12))
+        )
+
+        # Alive 上等马 luminous top/bottom edges
+        (block
+            (bind visible "isTopAliveGlow")
+            (style (position = "absolute") (left = 0px) (right = 0px) (top = 0px) (height = 1px) (hitTest = false) (bind backgroundColor "tierColor"))
+        )
+        (block
+            (bind visible "isTopAliveGlow")
+            (style (position = "absolute") (left = 0px) (right = 0px) (bottom = 0px) (height = 1px) (hitTest = false) (bind backgroundColor "tierColor") (alpha = 0.7))
+        )
+
+        # Left tier bar
+        (block
+            (style
+                (position = "absolute")
+                (left = 0px)
+                (top = 0px)
+                (bottom = 0px)
+                (width = 3px)
+                (hitTest = false)
+                (bind backgroundColor "isSelfHighlight ? selfColor : tierColor")
+                (bind alpha "isDeadDimmed ? 0.30 : 1.0")
+            )
+        )
+
+        # Self highlight frame
+        (block
+            (bind visible "isSelfHighlight && !isDeadDimmed")
+            (style (position = "absolute") (left = 0px) (right = 0px) (top = 0px) (height = 1px) (hitTest = false) (bind backgroundColor "selfColor"))
+        )
+        (block
+            (bind visible "isSelfHighlight && !isDeadDimmed")
+            (style (position = "absolute") (left = 0px) (right = 0px) (bottom = 0px) (height = 1px) (hitTest = false) (bind backgroundColor "selfColor"))
+        )
+
+        # Row Content (dims smoothly to 0.42 when dead!)
+        (hblock
+            (style
+                (bind width "_rowWidth")
+                (bind height "_rowHeightPx")
+                (paddingLeft = 8px)
+                (paddingRight = 6px)
+                (align = "middle")
+                (hitTest = false)
+                (bind alpha "isDeadDimmed ? 0.42 : 1.0")
+            )
+
+            # Column 1: Player Name + Self/Tier Pills / Undistorted 18x18 Ship Icon + Ship Name
+            (block
+                (style (bind width "_nameColW") (hitTest = false))
+
+                (hblock
+                    (style (bind width "_nameColW") (bind height "_lineHeightPx") (align = "middle") (hgap = 4px) (hitTest = false))
+                    (tf
+                        (class $TextDefaultBold12NM)
+                        (style
+                            (bind maxWidth "max(48, _nameColW - (_isSelf ? 78 : 54))")
+                            (marginTextTop = 0px)
+                            (marginTextBottom = 0px)
+                            (elideMode = true)
+                            (hitTest = false)
+                            (bind textColor "isSelfHighlight ? 0xFFE0FFFF : primaryTextColor")
+                        )
+                        (bind text "_displayName")
+                    )
+                    (block
+                        (bind visible "_isSelf")
+                        (style
+                            (paddingLeft = 3px)
+                            (paddingRight = 3px)
+                            (height = 15px)
+                            (align = "center|middle")
+                            (backgroundColor = 0xEE083344)
+                        )
+                        (tf
+                            (class $TextDefaultBold12NM)
+                            (style (fontSize = 10) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFF67E8F9))
+                            (bind text "'你'")
+                        )
+                    )
+                    (block
+                        (style
+                            (paddingLeft = 4px)
+                            (paddingRight = 4px)
+                            (height = 16px)
+                            (align = "center|middle")
+                            (bind backgroundColor "isDeadDimmed ? 0xCC334155 : tierColor")
+                        )
+                        (tf
+                            (class $TextDefaultBold12NM)
+                            (style (fontSize = 10) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (bind textColor "isDeadDimmed ? 0xFFCBD5E1 : tierPillTextColor"))
+                            (bind text "tierLabel")
+                        )
+                    )
+                )
+
+                (hblock
+                    (bind visible "_showShip")
+                    (style (bind width "_nameColW") (bind height "_lineHeightPx") (align = "middle") (hgap = 4px) (hitTest = false))
+                    (block
+                        (bind visible "_shipIconUrl != ''")
+                        (style
+                            (width = 18px)
+                            (height = 18px)
+                            (backgroundSize = "fill")
+                            (bind backgroundImage "_shipIconUrl")
+                            (hitTest = false)
+                        )
+                    )
+                    (tf
+                        (class $TextDefault12NM)
+                        (style
+                            (bind width "max(50, _nameColW - 24)")
+                            (marginTextTop = 0px)
+                            (marginTextBottom = 0px)
+                            (elideMode = true)
+                            (hitTest = false)
+                            (bind textColor "secondaryTextColor")
+                        )
+                        (bind text "_shipDisplay")
+                    )
+                )
+            )
+
+            # Columns 2-4 (Ready stats)
+            (hblock
+                (bind visible "isReady")
+                (style (align = "middle") (hitTest = false))
+
+                # WR Column
+                (block
+                    (style (bind width "_wrColW") (hitTest = false))
+                    (block
+                        (style (bind width "_wrColW") (bind height "_lineHeightPx") (align = "right|middle"))
+                        (tf
+                            (class $TextDefaultBold12NM)
+                            (style (bind width "_wrColW") (marginTextTop = 0px) (marginTextBottom = 0px) (textAlign = "right") (hitTest = false) (bind textColor "needsScrim ? 0xFFFFFFFF : acctWrColor"))
+                            (bind text "acctWr")
+                        )
+                    )
+                    (block
+                        (bind visible "_showShip")
+                        (style (bind width "_wrColW") (bind height "_lineHeightPx") (align = "right|middle"))
+                        (tf
+                            (class $TextDefault12NM)
+                            (style (bind width "_wrColW") (marginTextTop = 0px) (marginTextBottom = 0px) (textAlign = "right") (hitTest = false) (bind textColor "needsScrim ? 0xFFF1F5F9 : shipWrColor"))
+                            (bind text "shipWr")
+                        )
+                    )
+                )
+
+                # Battles Column
+                (block
+                    (bind visible "_showBattles")
+                    (style (bind width "_batColW") (hitTest = false))
+                    (block
+                        (style (bind width "_batColW") (bind height "_lineHeightPx") (align = "right|middle"))
+                        (tf
+                            (class $TextDefault12NM)
+                            (style (bind width "_batColW") (marginTextTop = 0px) (marginTextBottom = 0px) (textAlign = "right") (hitTest = false) (bind textColor "needsScrim ? 0xFFF8FAFC : acctBattlesColor"))
+                            (bind text "acctBattles")
+                        )
+                    )
+                    (block
+                        (bind visible "_showShip")
+                        (style (bind width "_batColW") (bind height "_lineHeightPx") (align = "right|middle"))
+                        (tf
+                            (class $TextDefault12NM)
+                            (style (bind width "_batColW") (marginTextTop = 0px) (marginTextBottom = 0px) (textAlign = "right") (hitTest = false) (bind textColor "needsScrim ? 0xFFE2E8F0 : shipBattlesColor"))
+                            (bind text "shipBattles")
+                        )
+                    )
+                )
+
+                # Avg Damage Column
+                (block
+                    (bind visible "_showDmg")
+                    (style (bind width "_dmgColW") (hitTest = false))
+                    (block
+                        (style (bind width "_dmgColW") (bind height "_lineHeightPx") (align = "right|middle"))
+                        (tf
+                            (class $TextDefaultBold12NM)
+                            (style (bind width "_dmgColW") (marginTextTop = 0px) (marginTextBottom = 0px) (textAlign = "right") (hitTest = false) (textColor = 0xFFFFFFFF))
+                            (bind text "acctDmg")
+                        )
+                    )
+                    (block
+                        (bind visible "_showShip")
+                        (style (bind width "_dmgColW") (bind height "_lineHeightPx") (align = "right|middle"))
+                        (tf
+                            (class $TextDefault12NM)
+                            (style (bind width "_dmgColW") (marginTextTop = 0px) (marginTextBottom = 0px) (textAlign = "right") (hitTest = false) (bind textColor "secondaryTextColor"))
+                            (bind text "shipDmg")
+                        )
+                    )
+                )
+            )
+
+            # Columns 2-4 (Hidden / Bot / Loading / Unavailable)
+            (block
+                (bind visible "!isReady")
+                (style (bind width "statsSpanWidth") (height = 22px) (align = "center|middle") (hitTest = false))
+                (tf
+                    (class $TextDefault12NM)
+                    (style (bind width "statsSpanWidth") (marginTextTop = 0px) (marginTextBottom = 0px) (textAlign = "center") (hitTest = false) (textColor = 0xFFCBD5E1))
+                    (bind text "statusText")
+                )
+            )
+        )
+    )
+)
+
+(def element DBBS_Sidebar(_sidebar:gfx=null, _width:number=300, _colors:dict={}) layout=true
+    (scope
+        (var hasData:bool = "_sidebar != null")
+        (var counts:array = "hasData && _sidebar.counts ? _sidebar.counts : []")
+        (var tierGroups:array = "hasData && _sidebar.tierGroups ? _sidebar.tierGroups : []")
+        (var matchups:array = "hasData && _sidebar.matchups ? _sidebar.matchups : []")
+        (var innerW:number = "_width - 16")
+        (var sideColW:number = "round((innerW - 48) / 2)")
+    )
+
+    (block
+        (style
+            (bind width "_width")
+            (paddingLeft = 8px)
+            (paddingRight = 8px)
+            (paddingTop = 6px)
+            (paddingBottom = 8px)
+            (backgroundColor = 0x550C131E)
+        )
+
+        # Section 1: Tier Counts & Diff Table
+        (block
+            (style (bind width "innerW") (height = 22px) (marginBottom = 4px) (align = "middle"))
+            (tf
+                (class $TextDefaultBoldNM)
+                (style (bind width "innerW") (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFF8FAFC))
+                (bind text "'统计'")
+            )
+        )
+
+        (hblock
+            (style (bind width "innerW") (height = 20px) (marginBottom = 4px) (align = "middle"))
+            (tf
+                (class $TextDefault12NM)
+                (style (width = 76px) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFF94A3B8))
+                (bind text "'分档'")
+            )
+            (controller $Repeat renderer='DBBS_SidebarCountHead'
+                (bind count "counts.length")
+                (args _item="counts[$index]" _colors="_colors")
+            )
+        )
+
+        (hblock
+            (style (bind width "innerW") (height = 20px) (align = "middle"))
+            (tf
+                (class $TextDefault12NM)
+                (style (width = 76px) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFCBD5E1))
+                (bind text "'我方'")
+            )
+            (controller $Repeat renderer='DBBS_SidebarCountVal'
+                (bind count "counts.length")
+                (args _text="counts[$index].allyCount" _color="0xFFF1F5F9")
+            )
+        )
+
+        (hblock
+            (style (bind width "innerW") (height = 20px) (align = "middle"))
+            (tf
+                (class $TextDefault12NM)
+                (style (width = 76px) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFCBD5E1))
+                (bind text "'敌方'")
+            )
+            (controller $Repeat renderer='DBBS_SidebarCountVal'
+                (bind count "counts.length")
+                (args _text="counts[$index].enemyCount" _color="0xFFF1F5F9")
+            )
+        )
+
+        (hblock
+            (style (bind width "innerW") (height = 22px) (marginBottom = 8px) (align = "middle"))
+            (tf
+                (class $TextDefaultBold12NM)
+                (style (width = 76px) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFE2E8F0))
+                (bind text "'我方-敌方'")
+            )
+            (controller $Repeat renderer='DBBS_SidebarCountVal'
+                (bind count "counts.length")
+                (args _text="counts[$index].diffText" _color="counts[$index].diffColor")
+            )
+        )
+
+        (block (style (bind width "innerW") (height = 1px) (marginBottom = 8px) (backgroundColor = 0x33FFFFFF)))
+
+        # Section 2: Tier Roster List (分档名单)
+        (block
+            (style (bind width "innerW") (height = 20px) (marginBottom = 4px) (align = "middle"))
+            (tf
+                (class $TextDefaultBold12NM)
+                (style (bind width "innerW") (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFF1F5F9))
+                (bind text "'分档名单'")
+            )
+        )
+        (hblock
+            (style (bind width "innerW") (height = 18px) (marginBottom = 4px) (paddingLeft = 48px) (align = "middle"))
+            (tf
+                (class $TextDefault12NM)
+                (style (bind width "sideColW") (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFF38BDF8))
+                (bind text "'我方'")
+            )
+            (tf
+                (class $TextDefault12NM)
+                (style (bind width "sideColW") (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFF87171))
+                (bind text "'敌方'")
+            )
+        )
+
+        (controller $Repeat renderer='DBBS_SidebarTierGroup'
+            (bind count "tierGroups.length")
+            (args _group="tierGroups[$index]" _colors="_colors" _innerW="innerW" _sideColW="sideColW")
+        )
+
+        # Section 3: Notable Matchups (值得注意的对位)
+        (block
+            (bind visible "matchups.length > 0")
+            (style (bind width "innerW") (marginTop = 8px))
+            (block (style (bind width "innerW") (height = 1px) (marginBottom = 8px) (backgroundColor = 0x33FFFFFF)))
+            (block
+                (style (bind width "innerW") (height = 20px) (align = "middle"))
+                (tf
+                    (class $TextDefaultBold12NM)
+                    (style (bind width "innerW") (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFF1F5F9))
+                    (bind text "'值得注意的对位'")
+                )
+            )
+            (block
+                (style (bind width "innerW") (marginTop = 2px) (marginBottom = 6px))
+                (tf
+                    (class $TextDefault12NM)
+                    (style (bind width "innerW") (multiline = true) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFF94A3B8))
+                    (bind text "'按舰种分列双方上等马，不代表实际对线。'")
+                )
+            )
+            (hblock
+                (style (bind width "innerW") (height = 18px) (marginBottom = 4px) (align = "middle"))
+                (tf (class $TextDefault12NM) (style (width = 48px) (marginTextTop = 0px) (marginTextBottom = 0px) (textColor = 0xFF94A3B8)) (bind text "'舰种'"))
+                (tf (class $TextDefault12NM) (style (bind width "sideColW") (marginTextTop = 0px) (marginTextBottom = 0px) (textColor = 0xFF38BDF8)) (bind text "'我方'"))
+                (tf (class $TextDefault12NM) (style (bind width "sideColW") (marginTextTop = 0px) (marginTextBottom = 0px) (textColor = 0xFFF87171)) (bind text "'敌方'"))
+            )
+            (controller $Repeat renderer='DBBS_SidebarMatchupRow'
+                (bind count "matchups.length")
+                (args _matchup="matchups[$index]" _innerW="innerW" _sideColW="sideColW")
+            )
+        )
+    )
+)
+
+(def element DBBS_SidebarCountHead(_item:gfx=null, _colors:dict={}) layout=true
+    (scope
+        (var tierKey:str = "_item && _item.tierKey ? _item.tierKey : 'unknown'")
+        (var label:str = "_item && _item.label ? _item.label : ''")
+        (var pillColor:number = "tierKey in _colors ? _colors[tierKey] : 0xFF475569")
+        (var tierTextKey:str = "tierKey + 'Text'")
+        (var pillTextColor:number = "tierTextKey in _colors ? _colors[tierTextKey] : 0xFF0A1018")
+    )
+    (block
+        (style (width = 52px) (align = "center|middle"))
+        (block
+            (style
+                (paddingLeft = 4px)
+                (paddingRight = 4px)
+                (height = 17px)
+                (align = "center|middle")
+                (bind backgroundColor "pillColor")
+            )
+            (tf
+                (class $TextDefaultBold12NM)
+                (style (fontSize = 10) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (bind textColor "pillTextColor"))
+                (bind text "label")
+            )
+        )
+    )
+)
+
+(def element DBBS_SidebarCountVal(_text:str='', _color:number=0xFFFFFFFF) layout=true
+    (tf
+        (class $TextDefaultBold12NM)
+        (style (width = 52px) (marginTextTop = 0px) (marginTextBottom = 0px) (textAlign = "center") (hitTest = false) (bind textColor "_color"))
+        (bind text "_text")
+    )
+)
+
+(def element DBBS_SidebarTierGroup(_group:gfx=null, _colors:dict={}, _innerW:number=284, _sideColW:number=118) layout=true
+    (scope
+        (var hasAny:bool = "_group && _group.hasAny ? true : false")
+        (var tierKey:str = "_group && _group.tierKey ? _group.tierKey : 'unknown'")
+        (var label:str = "_group && _group.label ? _group.label : ''")
+        (var pillColor:number = "tierKey in _colors ? _colors[tierKey] : 0xFF475569")
+        (var tierTextKey:str = "tierKey + 'Text'")
+        (var pillTextColor:number = "tierTextKey in _colors ? _colors[tierTextKey] : 0xFF0A1018")
+        (var allyList:array = "_group && _group.allyList ? _group.allyList : []")
+        (var enemyList:array = "_group && _group.enemyList ? _group.enemyList : []")
+    )
+
+    (hblock
+        (bind visible "hasAny")
+        (style (bind width "_innerW") (marginBottom = 8px) (align = "top"))
+
+        (block
+            (style (width = 48px) (paddingTop = 2px))
+            (block
+                (style
+                    (width = 42px)
+                    (height = 17px)
+                    (align = "center|middle")
+                    (bind backgroundColor "pillColor")
+                )
+                (tf
+                    (class $TextDefaultBold12NM)
+                    (style (fontSize = 10) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (bind textColor "pillTextColor"))
+                    (bind text "label")
+                )
+            )
+        )
+
+        (block
+            (style (bind width "_sideColW") (paddingRight = 4px))
+            (block
+                (bind visible "allyList.length == 0")
+                (style (bind width "_sideColW - 4") (height = 20px) (align = "middle"))
+                (tf
+                    (class $TextDefault12NM)
+                    (style (bind width "_sideColW - 4") (marginTextTop = 0px) (marginTextBottom = 0px) (textColor = 0xFF64748B))
+                    (bind text "'—'")
+                )
+            )
+            (controller $Repeat renderer='DBBS_SidebarShipEntry'
+                (bind count "allyList.length")
+                (args _entry="allyList[$index]" _colWidth="_sideColW - 4")
+            )
+        )
+
+        (block
+            (style (bind width "_sideColW"))
+            (block
+                (bind visible "enemyList.length == 0")
+                (style (bind width "_sideColW - 2") (height = 20px) (align = "middle"))
+                (tf
+                    (class $TextDefault12NM)
+                    (style (bind width "_sideColW - 2") (marginTextTop = 0px) (marginTextBottom = 0px) (textColor = 0xFF64748B))
+                    (bind text "'—'")
+                )
+            )
+            (controller $Repeat renderer='DBBS_SidebarShipEntry'
+                (bind count "enemyList.length")
+                (args _entry="enemyList[$index]" _colWidth="_sideColW - 2")
+            )
+        )
+    )
+)
+
+(def element DBBS_SidebarMatchupRow(_matchup:gfx=null, _innerW:number=284, _sideColW:number=118) layout=true
+    (scope
+        (var classLabel:str = "_matchup && _matchup.classLabel ? _matchup.classLabel : ''")
+        (var allyList:array = "_matchup && _matchup.allyList ? _matchup.allyList : []")
+        (var enemyList:array = "_matchup && _matchup.enemyList ? _matchup.enemyList : []")
+    )
+
+    (hblock
+        (style (bind width "_innerW") (marginBottom = 6px) (align = "top"))
+        (block
+            (style (width = 48px) (height = 20px) (align = "middle"))
+            (tf
+                (class $TextDefaultBold12NM)
+                (style (width = 48px) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFCBD5E1))
+                (bind text "classLabel")
+            )
+        )
+        (block
+            (style (bind width "_sideColW") (paddingRight = 4px))
+            (block
+                (bind visible "allyList.length == 0")
+                (style (bind width "_sideColW - 4") (height = 20px) (align = "middle"))
+                (tf
+                    (class $TextDefault12NM)
+                    (style (bind width "_sideColW - 4") (marginTextTop = 0px) (marginTextBottom = 0px) (textColor = 0xFF64748B))
+                    (bind text "'—'")
+                )
+            )
+            (controller $Repeat renderer='DBBS_SidebarShipEntry'
+                (bind count "allyList.length")
+                (args _entry="allyList[$index]" _colWidth="_sideColW - 4")
+            )
+        )
+        (block
+            (style (bind width "_sideColW"))
+            (block
+                (bind visible "enemyList.length == 0")
+                (style (bind width "_sideColW - 2") (height = 20px) (align = "middle"))
+                (tf
+                    (class $TextDefault12NM)
+                    (style (bind width "_sideColW - 2") (marginTextTop = 0px) (marginTextBottom = 0px) (textColor = 0xFF64748B))
+                    (bind text "'—'")
+                )
+            )
+            (controller $Repeat renderer='DBBS_SidebarShipEntry'
+                (bind count "enemyList.length")
+                (args _entry="enemyList[$index]" _colWidth="_sideColW - 2")
+            )
+        )
+    )
+)
+
+(def element DBBS_SidebarShipEntry(_entry:gfx=null, _colWidth:number=112) layout=true
+    (scope
+        (var pName:str = "_entry && _entry.name ? _entry.name : ''")
+        (var shipId:number = "_entry && _entry.shipId ? _entry.shipId : 0")
+        (var shipEntity:gfx = "shipId != 0 ? $datahub.getPrimaryEntity(CC.ship, shipId) : null")
+        (var shipName:str = "shipEntity && shipEntity.ship ? tr(shipEntity.ship.nameIDS) : ''")
+        (var label:str = "shipName != '' ? '• ' + shipName + ' · ' + pName : '• ' + pName")
+    )
+
+    (block
+        (style
+            (bind width "_colWidth")
+            (height = 20px)
+            (align = "middle")
+            (hitTest = false)
+        )
+        (tf
+            (class $TextDefault12NM)
+            (style
+                (bind width "_colWidth")
+                (marginTextTop = 0px)
+                (marginTextBottom = 0px)
+                (elideMode = true)
+                (hitTest = false)
+                (textColor = 0xFFE2E8F0)
+            )
+            (bind text "label")
+        )
+    )
+)
+
+(def element DBBS_ContextStats(_playerName:str) layout=true
+    (scope
+        (var watcher:gfx = "$datahub.getPrimWatcher(CC.mods_DataComponent, DBBS_COMPONENT)")
+        (var entity:gfx = "watcher.entity" (event "watcher.event"))
+        (var component:gfx = "entity ? entity.mods_DataComponent : null")
+        (var stats:gfx = "component && component.data ? component.data.playerStats : null" (event "component.evDataChanged"))
+        (var key:str = "'player_' + _playerName")
+        (var detail:str = "stats && stats[key] ? stats[key] : '等待战绩'")
+    )
+    (block
+        (bind visible "component != null")
+        (style (width = 240px) (padding = "S") (hitTest = false))
+        (tf
+            (class $TextDefaultBoldNM)
+            (style (width = 224px) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false))
+            (bind text "'历史战绩'")
+        )
+        (tf
+            (class $TextDefaultNM)
+            (style (width = 224px) (marginTextTop = 2px) (marginTextBottom = 0px) (multiline = true) (hitTest = false))
+            (bind text "detail")
+        )
+        (block
+            (style
+                (width = 224px)
+                (height = 1px)
+                (marginTop = 4px)
+                (hitTest = false)
+                (backgroundColor = 0x557AA2C0)
+            )
+        )
+    )
+)

@@ -1,0 +1,31 @@
+# Local secrets & credentials (NEVER commit!)
+application-id.local
+*.local
+.env
+
+# Runtime logs, snapshots & backups
+companion-daemon.log
+companion-daemon.log.*
+downbad-battle-stats.xml
+downbad-battle-stats.xml.tmp
+*.tmp
+local-backups/
+
+# Game replays & player rosters
+*.wowsreplay
+tempArenaInfo.json
+python.log
+local-preview*.json
+*.snapshot.json
+
+# Local IDE / agent workspace config (contains machine-specific paths)
+AGENTS.md
+.vscode/
+.idea/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/

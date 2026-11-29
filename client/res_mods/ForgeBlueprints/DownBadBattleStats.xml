@@ -1,0 +1,6 @@
+<mod name="DownBadBattleStats" version="0.4.9" priority="0">
+  <requires installer="&gt;=1.0.0"/>
+  <requires mods="TTaroModUtils"/>
+  <ubMountInBattle unbound="2" rootElementId="DBBS_Hud"
+                  name="unbound2DownBadBattleStats" hitTest="true" after="MainHud"/>
+</mod>

@@ -1,0 +1,371 @@
+{
+  "schemaVersion": 5,
+  "id": "downbad-battle-stats",
+  "author": "downbad",
+  "modName": "对局战绩统计 (DownBad)",
+  "slug": "battle-stats",
+  "order": 50,
+  "migrationVersion": 0,
+  "tree": [
+    {
+      "kind": "group",
+      "key": "battleStats.grpInteraction",
+      "display": "section",
+      "label": "交互与快捷键",
+      "children": [
+        {
+          "kind": "setting",
+          "control": "dropdown",
+          "key": "battleStats.general.hotkey",
+          "label": "按住显示快捷键",
+          "hint": {
+            "text": "对局内按住该快捷键显示战绩面板，松开后淡出隐藏（点击入口图标可固定展开）。"
+          },
+          "default": 258,
+          "options": [
+            { "value": 258, "phrase": "鼠标中键（默认）" },
+            { "value": 41, "phrase": "` / ·（数字1左侧）" },
+            { "value": 66, "phrase": "F8" },
+            { "value": 67, "phrase": "F9" },
+            { "value": 199, "phrase": "Home" },
+            { "value": 0, "phrase": "禁用快捷键" }
+          ]
+        },
+        {
+          "kind": "setting",
+          "control": "toggle",
+          "key": "battleStats.general.hotkeyCursor",
+          "label": "按住快捷键时拉出鼠标",
+          "hint": {
+            "text": "默认关闭（不干扰转舵等战斗按键，需要点击可配合原生 Ctrl）。开启后按住快捷键会同步拉出鼠标，但按住期间会暂时屏蔽战斗按键输入。"
+          },
+          "default": false,
+          "enabledWhen": {
+            "kind": "group",
+            "join": "all",
+            "conditions": [
+              {
+                "kind": "compare",
+                "key": "battleStats.general.hotkey",
+                "op": "neq",
+                "value": 0
+              }
+            ]
+          }
+        },
+        {
+          "kind": "setting",
+          "control": "toggle",
+          "key": "battleStats.general.alwaysShowButton",
+          "label": "常驻显示入口图标",
+          "hint": {
+            "text": "默认关闭：平时隐藏，按住 Ctrl 呼出鼠标时与设置齿轮一同显示。"
+          },
+          "default": false
+        },
+        {
+          "kind": "group",
+          "key": "battleStats.grpDragPos",
+          "display": "popup",
+          "label": "拖拽锁定与位置重置",
+          "children": [
+            {
+              "kind": "setting",
+              "control": "toggle",
+              "key": "battleStats.general.lockButtonDrag",
+              "label": "锁定入口图标位置",
+              "hint": {
+                "text": "关闭时可按住入口图标拖动（齿轮同步跟随；按住 Shift 吸附网格）。"
+              },
+              "default": false
+            },
+            {
+              "kind": "setting",
+              "control": "toggle",
+              "key": "battleStats.general.lockPanelDrag",
+              "label": "锁定战绩面板位置",
+              "hint": {
+                "text": "关闭时可按住战绩面板顶部标题栏拖动。"
+              },
+              "default": false
+            },
+            {
+              "kind": "setting",
+              "control": "position",
+              "key": "battleStats.general.buttonPos",
+              "label": "重置入口图标位置",
+              "defaultPosition": {
+                "x": { "anchor": "left", "offset": 28 },
+                "y": { "anchor": "top", "offset": 88 }
+              }
+            },
+            {
+              "kind": "setting",
+              "control": "position",
+              "key": "battleStats.general.panelPos",
+              "label": "重置战绩面板位置",
+              "defaultPosition": {
+                "x": { "anchor": "left", "offset": 60 },
+                "y": { "anchor": "top", "offset": 96 }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "group",
+      "key": "battleStats.grpLayout",
+      "display": "section",
+      "label": "面板尺寸与展示",
+      "children": [
+        {
+          "kind": "setting",
+          "control": "slider",
+          "key": "battleStats.panel.widthPct",
+          "label": "面板宽度 (%)",
+          "hint": {
+            "text": "独立调整战绩面板宽度，不拉伸变形字体。"
+          },
+          "default": 100,
+          "min": 75,
+          "max": 150,
+          "step": 5,
+          "decimals": 0
+        },
+        {
+          "kind": "setting",
+          "control": "slider",
+          "key": "battleStats.panel.heightPct",
+          "label": "面板高度 (%)",
+          "hint": {
+            "text": "独立调整战绩面板行高与纵向间距，不拉伸变形字体。"
+          },
+          "default": 100,
+          "min": 75,
+          "max": 140,
+          "step": 5,
+          "decimals": 0
+        },
+        {
+          "kind": "setting",
+          "control": "slider",
+          "key": "battleStats.panel.scale",
+          "label": "整体等比缩放",
+          "hint": {
+            "text": "同步放大或缩小面板及文字字号。"
+          },
+          "default": 1.0,
+          "min": 0.70,
+          "max": 1.35,
+          "step": 0.05,
+          "decimals": 2
+        },
+        {
+          "kind": "setting",
+          "control": "toggle",
+          "key": "battleStats.general.showSidebar",
+          "label": "显示右侧统计栏",
+          "hint": {
+            "text": "默认隐藏；开启后在右侧显示分档人数对比、分档名单与值得注意的对位。"
+          },
+          "default": false
+        },
+        {
+          "kind": "setting",
+          "control": "toggle",
+          "key": "battleStats.general.showClanTag",
+          "label": "显示军团标签",
+          "default": true
+        }
+      ]
+    },
+    {
+      "kind": "group",
+      "key": "battleStats.grpVisual",
+      "display": "section",
+      "label": "磨砂材质与外观",
+      "children": [
+        {
+          "kind": "setting",
+          "control": "toggle",
+          "key": "battleStats.panel.useBlur",
+          "label": "启用磨砂玻璃模糊",
+          "hint": {
+            "text": "使用游戏原生实时模糊层实现磨砂玻璃背景。"
+          },
+          "default": true
+        },
+        {
+          "kind": "setting",
+          "control": "slider",
+          "key": "battleStats.panel.bgAlpha",
+          "label": "面板玻璃暗度",
+          "hint": {
+            "text": "独立于入口图标透明度；建议 0.55–0.75 兼顾磨砂通透与阅读清晰。"
+          },
+          "default": 0.62,
+          "min": 0.25,
+          "max": 0.98,
+          "step": 0.05,
+          "decimals": 2
+        },
+        {
+          "kind": "setting",
+          "control": "dropdown",
+          "key": "battleStats.panel.rowStyle",
+          "label": "玩家行着色风格",
+          "default": 1,
+          "options": [
+            { "value": 1, "phrase": "整行分档底色（推荐）" },
+            { "value": 0, "phrase": "深色护眼微染" },
+            { "value": 2, "phrase": "极简左侧色条" }
+          ]
+        },
+        {
+          "kind": "setting",
+          "control": "slider",
+          "key": "battleStats.panel.rowBgAlpha",
+          "label": "分档底色浓度",
+          "default": 0.55,
+          "min": 0.15,
+          "max": 0.85,
+          "step": 0.05,
+          "decimals": 2,
+          "enabledWhen": {
+            "kind": "group",
+            "join": "all",
+            "conditions": [
+              {
+                "kind": "compare",
+                "key": "battleStats.panel.rowStyle",
+                "op": "in",
+                "values": [0, 1]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "setting",
+          "control": "toggle",
+          "key": "battleStats.general.dimDeadShips",
+          "label": "阵亡失焦与底色褪色联动",
+          "hint": {
+            "text": "已沉没舰船自动褪去分档背景色并降低亮度，突出仍存活的高威胁目标。"
+          },
+          "default": true
+        },
+        {
+          "kind": "setting",
+          "control": "toggle",
+          "key": "battleStats.general.highlightSelf",
+          "label": "高亮本人所在行",
+          "default": true
+        },
+        {
+          "kind": "group",
+          "key": "battleStats.grpBtnLook",
+          "display": "popup",
+          "label": "入口图标外观",
+          "children": [
+            {
+              "kind": "setting",
+              "control": "dropdown",
+              "key": "battleStats.button.style",
+              "label": "入口图标风格",
+              "default": 0,
+              "options": [
+                { "value": 0, "phrase": "极简磨砂键帽" },
+                { "value": 1, "phrase": "轻盈玻璃微框" }
+              ]
+            },
+            {
+              "kind": "setting",
+              "control": "slider",
+              "key": "battleStats.button.idleAlpha",
+              "label": "入口图标透明度",
+              "default": 0.72,
+              "min": 0.25,
+              "max": 1.0,
+              "step": 0.05,
+              "decimals": 2
+            },
+            {
+              "kind": "setting",
+              "control": "slider",
+              "key": "battleStats.button.scale",
+              "label": "入口图标尺寸",
+              "default": 1.0,
+              "min": 0.8,
+              "max": 1.4,
+              "step": 0.1,
+              "decimals": 1
+            }
+          ]
+        },
+        {
+          "kind": "group",
+          "key": "battleStats.grpColors",
+          "display": "popup",
+          "label": "分档与高亮配色",
+          "children": [
+            {
+              "kind": "setting",
+              "control": "color",
+              "key": "battleStats.color.tierTop",
+              "label": "上等马颜色",
+              "default": 4278244607,
+              "min": 0,
+              "max": 4294967295
+            },
+            {
+              "kind": "setting",
+              "control": "color",
+              "key": "battleStats.color.tierMid",
+              "label": "中等马颜色",
+              "default": 4280468830,
+              "min": 0,
+              "max": 4294967295
+            },
+            {
+              "kind": "setting",
+              "control": "color",
+              "key": "battleStats.color.tierLow",
+              "label": "下等马颜色",
+              "default": 4293571336,
+              "min": 0,
+              "max": 4294967295
+            },
+            {
+              "kind": "setting",
+              "control": "color",
+              "key": "battleStats.color.tierBad",
+              "label": "偏弱颜色",
+              "default": 4292617766,
+              "min": 0,
+              "max": 4294967295
+            },
+            {
+              "kind": "setting",
+              "control": "color",
+              "key": "battleStats.color.tierUnknown",
+              "label": "未知颜色",
+              "default": 4282864995,
+              "min": 0,
+              "max": 4294967295
+            },
+            {
+              "kind": "setting",
+              "control": "color",
+              "key": "battleStats.color.selfHighlight",
+              "label": "本人高亮色",
+              "default": 4281923839,
+              "min": 0,
+              "max": 4294967295
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
