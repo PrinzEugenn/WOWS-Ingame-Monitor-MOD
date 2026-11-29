@@ -261,10 +261,11 @@ def verify_battle_stats_and_main():
 def verify_companion_and_bat():
     for py_file in ('battle_stats.py', 'companion_daemon.py'):
         py_compile.compile(str(ROOT / py_file), doraise=True)
-    bat_bytes = (ROOT / '启动战绩同步.bat').read_bytes()
-    assert bat_bytes.isascii(), '启动战绩同步.bat must be pure ASCII'
-    assert b'\r\n' in bat_bytes and b'\n' not in bat_bytes.replace(b'\r\n', b''), '启动战绩同步.bat must use strict CRLF'
-    print('[OK] companion_daemon.py & pure-ASCII CRLF .bat verified')
+    for bat_name in ('启动战绩同步.bat', '1-Install.bat', '2-Uninstall.bat'):
+        bat_bytes = (ROOT / bat_name).read_bytes()
+        assert bat_bytes.isascii(), f'{bat_name} must be pure ASCII'
+        assert b'\r\n' in bat_bytes and b'\n' not in bat_bytes.replace(b'\r\n', b''), f'{bat_name} must use strict CRLF'
+    print('[OK] companion_daemon.py & pure-ASCII CRLF .bat launchers verified')
 
 
 if __name__ == '__main__':
