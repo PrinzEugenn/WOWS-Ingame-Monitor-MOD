@@ -6,8 +6,8 @@
 
 I made this to check both teams' stats directly inside a match without alt-tabbing or using a second monitor. Hold the **Middle Mouse Button** to open the panel and release it to close — ship controls (WASD) stay unaffected.
 
-![In-Game HUD Preview](docs/hud-preview.jpg)
-*▲ Visual concept preview of the in-game HUD (fully synthetic illustration; all player names and stats shown are fictional).*
+![In-Game HUD Screenshot](docs/hud-preview.png)
+*▲ Actual in-game screenshot (all player names and clan tags are redacted for privacy).*
 
 ---
 
@@ -16,7 +16,13 @@ I made this to check both teams' stats directly inside a match without alt-tabbi
 - **Team Averages**: Top bar shows both teams' average account/ship win rate and average damage.
 - **Per-Player Roster**: Matches the native `Tab` scoreboard order with clan tags, account & current-ship WR, battles, and average damage. Your own row is highlighted; sunk ships fade out automatically.
 - **Collapsible Summary Panel** (off by default): Compares tier counts across both teams and lists top-tier players by ship class.
-- **Flexible Controls**: Hold **Middle Mouse** to peek and release to hide, or click the stats icon to pin and press `Esc` to close. Hold `Ctrl` and click the gear icon to resize/scale, rebind the hotkey (`` ` ``, `F8`, `F9`, `Home`), or disable the hotkey.
+- **Flexible Controls & In-Game Settings**: Hold **Middle Mouse** to peek and release to hide, or click the stats icon to pin and press `Esc` to close. Hold `Ctrl` and click the entry/gear icon to configure the hotkey (`` ` ``, `F8`, `F9`, `Home`, or disabled), panel size/scale, frosted glass opacity, and tier colors live in-game.
+
+<p align="center">
+  <img src="docs/settings-preview.png" alt="In-Game Settings Panel Screenshot" width="280" />
+  <br />
+  <em>▲ Actual in-game settings panel (live hotkeys, sizing, frosted-glass opacity, and color presets).</em>
+</p>
 
 ### Win-Rate Tiers
 Based 100% on Random Battles account win rate (minimum 100 battles; hidden profiles, under-100-battle accounts, and bots are marked grey instead of guessed):
