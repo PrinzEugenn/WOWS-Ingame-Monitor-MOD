@@ -172,6 +172,13 @@ def verify_battle_stats_and_main():
     assert res1['complete'] is True
     assert res1['players'][0]['account']['damage'] == 100000.0
     assert res1['players'][0]['ship']['damage'] == 110000.0
+    # Team averages are battle-weighted: (300 + 106) / (500 + 200) = 58.0%, not the simple mean 56.5%
+    assert abs(res1['teams']['ally']['average'] - 58.0) < 1e-9
+    assert abs(res1['teams']['enemy']['average'] - 47.5) < 1e-9
+    assert abs(res1['teams']['ally']['ship_average'] - 55.0) < 1e-9
+    assert abs(res1['teams']['ally']['avg_damage'] - 62000000 / 700) < 1e-6
+    assert battle_stats.weighted_winrate([]) is None
+    assert next(p for p in res1['players'] if p['bot'])['tier'] == '电脑'
     first_calls = len(api.calls)
     battle_stats.snapshot(sample_roster, 'asia', api=api)
     assert len(api.calls) == first_calls
@@ -217,9 +224,11 @@ def verify_battle_stats_and_main():
         class MockPlayerInfo:
             def __init__(self, name, st): self.name, self.shipInfo = name, MockShipInfo(st)
 
+        live_roster = [('PlayerSelf', 'Battleship'), ('AllyMate', 'Cruiser')]
+
         class MockBattle:
             def getPlayersInfo(self):
-                return {1: MockPlayerInfo('PlayerSelf', 'Battleship'), 2: MockPlayerInfo('AllyMate', 'Cruiser')}
+                return dict((i, MockPlayerInfo(n, st)) for i, (n, st) in enumerate(live_roster))
 
         ns = {
             'events': MockEvents(),
@@ -236,8 +245,17 @@ def verify_battle_stats_and_main():
         scheduled[-1][2]()
         assert len(scheduled) == prev_len, 'Polling did not stop after complete snapshot!'
         vm = updates[-1][2]
-        assert vm['allyCard']['acctWr'] == '56.50%'
+        assert vm['allyCard']['acctWr'] == '58.00%'
+        assert vm['allyCard']['acctDmg'] == '88,571'
         assert vm['playerMap']['player_EnemyOne']['tier'] == '偏弱'
+        assert vm['playerMap']['player_:BotAlly:']['tier'] == '电脑'
+
+        class SI:
+            def __init__(self, **kw): self.__dict__.update(kw)
+        detect = ns['detect_ship_subtype']
+        assert detect(SI(shortName='PASB017_Montana')) == 'Battleship'
+        assert detect(SI(shortName='Montana', name='PJSD012_Shimakaze')) == 'Destroyer'
+        assert detect(SI(name='F. Sherman')) is None
 
         class MockKeyEv:
             def __init__(self, key, down=True, rep=False):
@@ -255,6 +273,20 @@ def verify_battle_stats_and_main():
         assert updates[-1][2] == {'heldKey': 0, 'heldKeys': [], 'seq': 4, 'escSeq': 1}
         handlers['quit']()
         assert updates[-2] == ('delete', 42) and updates[-1] == ('delete', 43)
+
+        # Next battle sharing only a division mate: the previous snapshot must be rejected
+        live_roster[:] = [('PlayerSelf', 'Battleship'), ('AllyMate', 'Cruiser')] + [('New%d' % i, 'Destroyer') for i in range(10)]
+        handlers['shown']()
+        prev_len = len(scheduled)
+        scheduled[-1][2]()
+        assert len(scheduled) == prev_len + 1, 'Stale previous-match snapshot was accepted via division mate!'
+        # Live roster not ready yet: the previous battle's settled match must still be rejected
+        battle_stats.write_snapshot(snap_xml, res1)
+        live_roster[:] = []
+        prev_u = len(updates)
+        scheduled[-1][2]()
+        assert len(updates) == prev_u, 'Stale settled match shown while live roster was empty!'
+        handlers['quit']()
     print('[OK] Main.py mock SDK lifecycle, middle-mouse/grave/Esc hotkeys & zero-idle polling verified')
 
 

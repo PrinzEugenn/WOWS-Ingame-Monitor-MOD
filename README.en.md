@@ -2,7 +2,7 @@
 
 # WOWS Ingame Monitor MOD (`DownBadBattleStats`)
 
-> **Target Game Build**: World of Warships **`15.10.0`** (Build `13533378`) · Mod `v0.4.9`
+> **Target Game Build**: World of Warships **`15.11.0`** (Build `13699633`) · Mod `v0.5.0`
 
 I made this to check both teams' stats directly inside a match without alt-tabbing or using a second monitor. Hold the **Middle Mouse Button** to open the panel and release it to close — ship controls (WASD) stay unaffected.
 
@@ -13,7 +13,7 @@ I made this to check both teams' stats directly inside a match without alt-tabbi
 
 ## What It Shows
 
-- **Team Averages**: Top bar shows both teams' average account/ship win rate and average damage.
+- **Team Averages**: Top bar shows both teams' battle-weighted account/ship win rate and weighted average damage.
 - **Per-Player Roster**: Matches the native `Tab` scoreboard order with clan tags, account & current-ship WR, battles, and average damage. Your own row is highlighted; sunk ships fade out automatically.
 - **Collapsible Summary Panel** (off by default): Compares tier counts across both teams and lists top-tier players by ship class.
 - **Flexible Controls & In-Game Settings**: Hold **Middle Mouse** to peek and release to hide, or click the stats icon to pin and press `Esc` to close. Hold `Ctrl` and click the entry/gear icon to configure the hotkey (`` ` ``, `F8`, `F9`, `Home`, or disabled), panel size/scale, frosted glass opacity, and tier colors live in-game.
@@ -25,7 +25,7 @@ I made this to check both teams' stats directly inside a match without alt-tabbi
 </p>
 
 ### Win-Rate Tiers
-Based 100% on Random Battles account win rate (minimum 100 battles; hidden profiles, under-100-battle accounts, and bots are marked grey instead of guessed):
+Based 100% on Random Battles account win rate (minimum 100 battles; hidden profiles and under-100-battle accounts are marked `未知`, and bots are labeled `电脑`, excluded from tier counts):
 
 | Tier | Account WR | Default Color |
 | :--- | :---: | :---: |
@@ -33,7 +33,7 @@ Based 100% on Random Battles account win rate (minimum 100 battles; hidden profi
 | **Good (`中等马`)** | `52% ≤ WR < 56%` | Green `#22C55E` |
 | **Average (`下等马`)** | `50% ≤ WR < 52%` | Gold `#EAB308` |
 | **Below Avg (`偏弱`)** | `WR < 50%` | Red `#DC2626` |
-| **Hidden / < 100 Battles / Bot** | — | Slate `#475563` |
+| **Unknown / Bot (`未知` / `电脑`)** | Hidden, < 100 battles, or Bot | Slate `#475563` |
 
 ---
 

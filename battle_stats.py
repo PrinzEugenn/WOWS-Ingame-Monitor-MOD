@@ -164,9 +164,20 @@ def mean(values):
     return sum(values) / len(values) if values else None
 
 
+def weighted_mean(rows, key):
+    """Battle-weighted mean of a per-battle stat, e.g. total wins / total battles."""
+    rows = [r for r in rows if r.get(key) is not None]
+    battles = sum(r['battles'] for r in rows)
+    return sum(r[key] * r['battles'] for r in rows) / battles if battles else None
+
+
+def weighted_winrate(rows):
+    return weighted_mean(rows, 'winrate')
+
+
 def build_result(data, region, players, complete=True):
     for p in players:
-        p['tier'] = tier(p['account'], p['ship'])
+        p['tier'] = '电脑' if p['bot'] else tier(p['account'], p['ship'])
     teams = {}
     for team in ('ally', 'enemy'):
         rows = [p for p in players if p['team'] == team and not p['bot']]
@@ -175,13 +186,13 @@ def build_result(data, region, players, complete=True):
         teams[team] = {
             'known': len(acct_rows),
             'total': len(rows),
-            'average': mean([a['winrate'] for a in acct_rows]),
+            'average': weighted_winrate(acct_rows),
             'avg_battles': mean([a['battles'] for a in acct_rows]),
-            'avg_damage': mean([a['damage'] for a in acct_rows if a.get('damage') is not None]),
+            'avg_damage': weighted_mean(acct_rows, 'damage'),
             'ship_known': len(ship_rows),
-            'ship_average': mean([s['winrate'] for s in ship_rows]),
+            'ship_average': weighted_winrate(ship_rows),
             'ship_avg_battles': mean([s['battles'] for s in ship_rows]),
-            'ship_avg_damage': mean([s['damage'] for s in ship_rows if s.get('damage') is not None]),
+            'ship_avg_damage': weighted_mean(ship_rows, 'damage'),
             'tiers': {t: sum(p['tier'] == t for p in rows)
                       for t in ('上等马', '中等马', '下等马', '偏弱', '未知')},
         }

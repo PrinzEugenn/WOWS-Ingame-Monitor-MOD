@@ -25,6 +25,7 @@ TIER_KEYS = {
     u'下等马': u'low',
     u'偏弱': u'bad',
     u'未知': u'unknown',
+    u'电脑': u'unknown',
 }
 TIER_COLORS = {
     u'上等马': 0xFF00D4FF,
@@ -32,6 +33,7 @@ TIER_COLORS = {
     u'下等马': 0xFFEAB308,
     u'偏弱': 0xFFDC2626,
     u'未知': 0xFF475569,
+    u'电脑': 0xFF475569,
 }
 SHORTNAME_CLASS_MAP = {
     'A': 'AirCarrier',
@@ -208,10 +210,14 @@ def detect_ship_subtype(ship_info):
             text = str(val)
             if text in SHIP_CLASS_LABELS:
                 return text
-    short_name = getattr(ship_info, 'shortName', None) or getattr(ship_info, 'name', None)
-    if short_name:
-        code = str(short_name)
-        if len(code) >= 4 and code[3] in SHORTNAME_CLASS_MAP:
+    # Ship index codes look like 'PASB017': P + nation + 'S' + class letter.
+    # Only trust that pattern, so display names such as 'F. Sherman' are never misread.
+    for attr in ('shortName', 'name'):
+        value = getattr(ship_info, attr, None)
+        if not value:
+            continue
+        code = str(value)
+        if len(code) >= 4 and code[0] == 'P' and code[2] == 'S' and code[3] in SHORTNAME_CLASS_MAP:
             return SHORTNAME_CLASS_MAP[code[3]]
     return None
 
@@ -235,13 +241,18 @@ def collect_battle_players():
     return live_names, ship_types
 
 
-def is_snapshot_relevant(data, entered_at, live_names):
-    if not data.get('match_id'):
+def is_snapshot_relevant(data, entered_at, live_names, stale_match_id=None):
+    match_id = data.get('match_id')
+    if not match_id:
         return True
     if live_names:
+        # Require a majority of the live roster, so a division mate alone cannot
+        # make the previous battle's snapshot look current.
         snap_names = set(p['name'] for p in (data.get('players') or []) if p.get('name'))
-        needed = 2 if len(live_names) >= 2 else 1
+        needed = max(2, (len(live_names) + 1) // 2) if len(live_names) >= 2 else 1
         return len(snap_names & live_names) >= needed
+    if stale_match_id and match_id == stale_match_id:
+        return False
     return data.get('generated_at', 0.0) >= entered_at - SNAPSHOT_MAX_AGE
 
 
@@ -410,7 +421,7 @@ def view_model(snapshot, ship_types=None):
     for subtype, bucket in top_by_class.items():
         if bucket and (bucket['ally'] or bucket['enemy']):
             matchups.append({
-                'classLabel': SHIP_CLASS_LABELS.get(subtype, u'上等马'),
+                'classLabel': SHIP_CLASS_LABELS.get(subtype, u'未知'),
                 'allyList': bucket['ally'],
                 'enemyList': bucket['enemy'],
             })
@@ -430,6 +441,8 @@ class BattleStats:
         self.read_error = None
         self.settled = False
         self.poll_count = 0
+        self.last_settled_match = None
+        self.stale_match = None
         self.snapshot_path = utils.getModDir() + '/' + SNAPSHOT
         events.onBattleShown(self.start)
         events.onBattleQuit(self.stop)
@@ -484,6 +497,7 @@ class BattleStats:
     def start(self, *args):
         self.stop()
         self.entered = time.time()
+        self.stale_match = self.last_settled_match
         self.settled = False
         self.poll_count = 0
         self.hotkey_seq = 0
@@ -510,10 +524,16 @@ class BattleStats:
                 if raw and raw != self.last:
                     data = parse_snapshot(raw)
                     live_names, ship_types = collect_battle_players()
-                    if is_snapshot_relevant(data, self.entered, live_names):
+                    if is_snapshot_relevant(data, self.entered, live_names, self.stale_match):
                         ui.updateUiElementData(self.entity, view_model(data, ship_types))
-                        self.settled = is_snapshot_settled(data)
-                        self.last = raw
+                        # Without a live roster the match cannot be confirmed yet: show it,
+                        # but re-check on the next poll instead of settling on it.
+                        confirmed = bool(live_names) or not data.get('match_id')
+                        self.settled = confirmed and is_snapshot_settled(data)
+                        if confirmed:
+                            self.last = raw
+                        if self.settled:
+                            self.last_settled_match = data['match_id']
                         utils.logInfo('[DownBadBattleStats] HUD snapshot loaded (%d players, settled=%s)' % (
                             len(data['players']), self.settled))
                 self.read_error = None

@@ -84,10 +84,14 @@
         (var isHover:bool = false)
         (bind isHover "true" watch=false init=false (event "evDBBS_BtnOver"))
         (bind isHover "false" watch=false init=false (event "evDBBS_BtnOut"))
+        (bind isHover "false" watch=false init=false (bind trigger "btnVisible") (bind enabled "!btnVisible"))
+        (bind isHover "false" watch=false init=false (bind trigger "__dbbsMouseActive") (bind enabled "!__dbbsMouseActive"))
 
         (var isPressed:bool = false)
         (bind isPressed "true" watch=false init=false (event "evDBBS_BtnDown"))
         (bind isPressed "false" watch=false init=false (event "evDBBS_BtnUp"))
+        (bind isPressed "false" watch=false init=false (bind trigger "btnVisible") (bind enabled "!btnVisible"))
+        (bind isPressed "false" watch=false init=false (bind trigger "__dbbsMouseActive") (bind enabled "!__dbbsMouseActive"))
 
         (macro DBBS_DRAG_SCOPE _fullKey="DBBS_KEY_BTN_POS" _fallbackX="28" _fallbackY="88")
         (macro TT_GET_PREF _varName="'pHotkey'" _key="DBBS_KEY_HOTKEY")
@@ -402,6 +406,8 @@
         (event evDBBS_CloseOut)
         (event evDBBS_DragOver)
         (event evDBBS_DragOut)
+        (event evDBBS_DragStart)
+        (event evDBBS_BodySized)
 
         (var isCloseHover:bool = false)
         (bind isCloseHover "true" watch=false init=false (event "evDBBS_CloseOver"))
@@ -514,87 +520,139 @@
         # Independent Height (%) drives row height cleanly without stretching fonts!
         (var rowHeightPx:number = "showShipLine ? round(44 * hFactor) : round(28 * hFactor)")
         (var lineHeightPx:number = "round(19 * hFactor)")
+
+        # Unscaled panel dimensions in stage pixels for blur & full-panel drag bounds.
+        # Derive unscaled height via aspect ratio (h * unscaledW / w) so it is exact
+        # regardless of whether $globalLayoutBounds includes scaleX/scaleY.
+        (var unscaledW:number = "contentWidth + 24")
+        (var measuredUnscaledH:number = 0 watch=false)
+        (bind measuredUnscaledH "$event.uh" watch=false init=false (event "evDBBS_BodySized") (bind enabled "$event.uh > 0"))
+        (var estRowCount:number = "max(1, max(allyRows.length, enemyRows.length))")
+        (var estUnscaledH:number = "56 + (showSummaryCards ? 90 : 0) + 24 + estRowCount * (rowHeightPx + 2)")
+        (var scaledW:number = "round(unscaledW * panelScale)")
+        (var scaledH:number = "round((measuredUnscaledH > 0 ? measuredUnscaledH : estUnscaledH) * panelScale)")
     )
 
     # Trigger initial fade-in on root addedToStage (always fires even while child block starts hidden)
     (dispatch evDBBS_PanelFirstShow args="{}" on='addedToStage' (bind enabled "_isOpen"))
 
-    # Outer unscaled drag anchor + silky-smooth interruptible fade-in / fade-out
+    # Outer unscaled drag anchor sized to scaled panel dimensions
     (block
         (bind visible "isPanelVisible")
         (style
             (position = "absolute")
-            (bind left "max(0, dragX)")
-            (bind top "max(0, dragY)")
-            (bind alpha "panelAnimAlpha")
-            (bind visualOffsetY "panelAnimY")
+            (bind left "dragX")
+            (bind top "dragY")
+            (bind width "scaledW")
+            (bind height "scaledH")
             (bind hitTest "_isOpen")
         )
 
-        # Scaled visual frosted-glass panel
+        # Full-panel drag bounds & geometry reporter (never inside scaleX/scaleY or visualOffsetY!)
         (block
+            (class $FullsizeAbsolute)
+            (style (hitTest = false))
+            (bindcall externalCall 'direct.action'
+                "['mod.startDragging', [DBBS_KEY_PANEL_POS, {left: $globalLayoutBounds[0], top: $globalLayoutBounds[1], w: $globalLayoutBounds[2], h: $globalLayoutBounds[3]}]]"
+                init=false watch=false (event "evDBBS_DragStart") (bind enabled "!lockPanelDrag"))
+            (bindcall externalCall 'direct.action'
+                "['mod.stopDragging', [DBBS_KEY_PANEL_POS]]"
+                init=false watch=false
+                (bind enabled "!lockPanelDrag && !__dbbsMouseActive") (bind trigger "__dbbsMouseActive"))
+            (bindcall externalCall 'direct.action'
+                "['mod.stopDragging', [DBBS_KEY_PANEL_POS]]"
+                init=false watch=false
+                (bind enabled "!lockPanelDrag && !_isOpen") (bind trigger "_isOpen"))
+            (bindcall externalCall 'direct.action'
+                "['mod.reportGeometry', [DBBS_KEY_PANEL_POS, {w: $globalLayoutBounds[2], h: $globalLayoutBounds[3], pox: dragX - $globalLayoutBounds[0], poy: dragY - $globalLayoutBounds[1]}]]"
+                init=false watch=false on='addedToStage' (event "$evLayoutBoundsChanged")
+                (bind trigger "isPanelVisible") (bind enabled "isPanelVisible && !__dbbsDragging"))
+        )
+
+        # Silky-smooth interruptible fade-in / fade-out shell (unscaled backdrop + scaled foreground)
+        (block
+            (class $FullsizeAbsolute)
             (style
-                (bind scaleX "panelScale")
-                (bind scaleY "panelScale")
-                (bind width "contentWidth + 24")
+                (bind alpha "panelAnimAlpha")
+                (bind visualOffsetY "panelAnimY")
             )
 
-            # Real GPU frosted-glass backdrop blur (fades with panel & disables when hidden -> 0 GPU cost!)
-            (controller $Instance renderer='TT_InfotipSystemBlur'
-                (bind enabled "usePanelBlur && isPanelVisible")
-                (exprs (style (zindex = "ZIndex.BACKGROUND") (bind alpha "panelAnimAlpha")))
-            )
-
-            # Translucent dark glass tint layer (alpha applies ONLY to backdrop!)
+            # Unscaled GPU frosted-glass backdrop + tint + crisp 1px rims
             (block
                 (class $FullsizeAbsolute)
-                (style
-                    (hitTest = false)
-                    (backgroundColor = 0xFF0A1019)
-                    (bind alpha "panelBgAlpha")
+                (style (hitTest = false))
+
+                # Real GPU frosted-glass backdrop blur (fades with panel & disables when hidden -> 0 GPU cost!)
+                (controller $Instance renderer='TT_InfotipSystemBlur'
+                    (bind enabled "usePanelBlur && isPanelVisible")
+                    (exprs (style (zindex = "ZIndex.BACKGROUND") (bind alpha "panelAnimAlpha")))
                 )
+
+                # Translucent dark glass tint layer (alpha applies ONLY to backdrop!)
+                (block
+                    (class $FullsizeAbsolute)
+                    (style
+                        (hitTest = false)
+                        (backgroundColor = 0xFF0A1019)
+                        (bind alpha "panelBgAlpha")
+                    )
+                )
+
+                # Frosted-glass rim lighting
+                (block (style (position = "absolute") (left = 0px) (right = 0px) (top = 0px) (height = 1px) (hitTest = false) (backgroundColor = 0x55FFFFFF)))
+                (block (style (position = "absolute") (left = 0px) (right = 0px) (bottom = 0px) (height = 1px) (hitTest = false) (backgroundColor = 0x26FFFFFF)))
+                (block (style (position = "absolute") (left = 0px) (top = 0px) (bottom = 0px) (width = 1px) (hitTest = false) (backgroundColor = 0x33FFFFFF)))
+                (block (style (position = "absolute") (right = 0px) (top = 0px) (bottom = 0px) (width = 1px) (hitTest = false) (backgroundColor = 0x26FFFFFF)))
             )
 
-            # Frosted-glass rim lighting
-            (block (style (position = "absolute") (left = 0px) (right = 0px) (top = 0px) (height = 1px) (hitTest = false) (backgroundColor = 0x55FFFFFF)))
-            (block (style (position = "absolute") (left = 0px) (right = 0px) (bottom = 0px) (height = 1px) (hitTest = false) (backgroundColor = 0x26FFFFFF)))
-            (block (style (position = "absolute") (left = 0px) (top = 0px) (bottom = 0px) (width = 1px) (hitTest = false) (backgroundColor = 0x33FFFFFF)))
-            (block (style (position = "absolute") (right = 0px) (top = 0px) (bottom = 0px) (width = 1px) (hitTest = false) (backgroundColor = 0x26FFFFFF)))
-
+            # Scaled visual foreground content (no blur or drag geometry binding inside!)
             (block
                 (style
-                    (bind width "contentWidth + 24")
-                    (paddingLeft = 12px)
-                    (paddingRight = 12px)
-                    (paddingTop = 8px)
-                    (paddingBottom = 10px)
+                    (position = "absolute")
+                    (left = 0px)
+                    (top = 0px)
+                    (bind scaleX "panelScale")
+                    (bind scaleY "panelScale")
+                    (bind width "unscaledW")
                 )
+                (dispatch evDBBS_BodySized args="{ uh: $globalLayoutBounds[2] > 0 ? $globalLayoutBounds[3] * unscaledW / $globalLayoutBounds[2] : 0 }"
+                    watch=false init=false on='addedToStage' (event "$evLayoutBoundsChanged")
+                    (bind trigger "isPanelVisible") (bind enabled "isPanelVisible"))
 
-                # Ultra-clean Header Bar: Drag Handle + Title | Close Button ONLY
                 (block
                     (style
-                        (bind width "contentWidth")
-                        (height = 30px)
-                        (marginBottom = 8px)
+                        (bind width "unscaledW")
+                        (paddingLeft = 12px)
+                        (paddingRight = 12px)
+                        (paddingTop = 8px)
+                        (paddingBottom = 10px)
                     )
 
-                    # Drag handle covering title bar (excluding Close button; subtle hover highlight when unlocked)
+                    # Ultra-clean Header Bar: Drag Handle + Title | Close Button ONLY
                     (block
                         (style
-                            (position = "absolute")
-                            (left = 0px)
-                            (bind width "contentWidth - 32")
-                            (top = 0px)
-                            (bottom = 0px)
-                            (bind backgroundColor "(!lockPanelDrag && isDragHover) ? 0x1AFFFFFF : 0x01000000")
+                            (bind width "contentWidth")
+                            (height = 30px)
+                            (marginBottom = 8px)
                         )
-                        (dispatch evDBBS_DragOver args="{}" on='rollOver')
-                        (dispatch evDBBS_DragOut args="{}" on='rollOut')
-                        (macro DBBS_DRAG_BIND
-                            _fullKey="DBBS_KEY_PANEL_POS"
-                            _enabled="!lockPanelDrag"
+
+                        # Drag handle covering title bar (excluding Close button; triggers full-panel drag on outer unscaled anchor)
+                        (block
+                            (style
+                                (position = "absolute")
+                                (left = 0px)
+                                (bind width "contentWidth - 32")
+                                (top = 0px)
+                                (bottom = 0px)
+                                (bind backgroundColor "(!lockPanelDrag && isDragHover) ? 0x1AFFFFFF : 0x01000000")
+                            )
+                            (dispatch evDBBS_DragOver args="{}" on='rollOver')
+                            (dispatch evDBBS_DragOut args="{}" on='rollOut')
+                            (dispatch evDBBS_DragStart args="{}" on='mouseDown' (bind enabled "!lockPanelDrag"))
+                            (bindcall externalCall 'direct.action'
+                                "['mod.stopDragging', [DBBS_KEY_PANEL_POS]]"
+                                init=false watch=false on='stageMouseUp' (bind enabled "!lockPanelDrag"))
                         )
-                    )
 
                     (hblock
                         (style (bind width "contentWidth") (height = 30px) (align = "middle"))
@@ -721,6 +779,7 @@
                             _colors = "colorTheme"
                         )
                     )
+                )
                 )
             )
         )
@@ -1459,6 +1518,9 @@
         (var tierGroups:array = "hasData && _sidebar.tierGroups ? _sidebar.tierGroups : []")
         (var matchups:array = "hasData && _sidebar.matchups ? _sidebar.matchups : []")
         (var innerW:number = "_width - 16")
+        (var countCols:number = "max(1, counts.length)")
+        (var countColW:number = "min(round(innerW * 52 / 284), floor((innerW - 58) / countCols))")
+        (var countLabelW:number = "counts.length > 0 ? innerW - countColW * counts.length : innerW")
         (var sideColW:number = "round((innerW - 48) / 2)")
     )
 
@@ -1486,12 +1548,12 @@
             (style (bind width "innerW") (height = 20px) (marginBottom = 4px) (align = "middle"))
             (tf
                 (class $TextDefault12NM)
-                (style (width = 76px) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFF94A3B8))
+                (style (bind width "countLabelW") (elideMode = true) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFF94A3B8))
                 (bind text "'分档'")
             )
             (controller $Repeat renderer='DBBS_SidebarCountHead'
                 (bind count "counts.length")
-                (args _item="counts[$index]" _colors="_colors")
+                (args _item="counts[$index]" _colors="_colors" _colWidth="countColW")
             )
         )
 
@@ -1499,12 +1561,12 @@
             (style (bind width "innerW") (height = 20px) (align = "middle"))
             (tf
                 (class $TextDefault12NM)
-                (style (width = 76px) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFCBD5E1))
+                (style (bind width "countLabelW") (elideMode = true) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFCBD5E1))
                 (bind text "'我方'")
             )
             (controller $Repeat renderer='DBBS_SidebarCountVal'
                 (bind count "counts.length")
-                (args _text="counts[$index].allyCount" _color="0xFFF1F5F9")
+                (args _text="counts[$index].allyCount" _color="0xFFF1F5F9" _colWidth="countColW")
             )
         )
 
@@ -1512,12 +1574,12 @@
             (style (bind width "innerW") (height = 20px) (align = "middle"))
             (tf
                 (class $TextDefault12NM)
-                (style (width = 76px) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFCBD5E1))
+                (style (bind width "countLabelW") (elideMode = true) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFCBD5E1))
                 (bind text "'敌方'")
             )
             (controller $Repeat renderer='DBBS_SidebarCountVal'
                 (bind count "counts.length")
-                (args _text="counts[$index].enemyCount" _color="0xFFF1F5F9")
+                (args _text="counts[$index].enemyCount" _color="0xFFF1F5F9" _colWidth="countColW")
             )
         )
 
@@ -1525,12 +1587,12 @@
             (style (bind width "innerW") (height = 22px) (marginBottom = 8px) (align = "middle"))
             (tf
                 (class $TextDefaultBold12NM)
-                (style (width = 76px) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFE2E8F0))
+                (style (bind width "countLabelW") (elideMode = true) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (textColor = 0xFFE2E8F0))
                 (bind text "'我方-敌方'")
             )
             (controller $Repeat renderer='DBBS_SidebarCountVal'
                 (bind count "counts.length")
-                (args _text="counts[$index].diffText" _color="counts[$index].diffColor")
+                (args _text="counts[$index].diffText" _color="counts[$index].diffColor" _colWidth="countColW")
             )
         )
 
@@ -1599,7 +1661,7 @@
     )
 )
 
-(def element DBBS_SidebarCountHead(_item:gfx=null, _colors:dict={}) layout=true
+(def element DBBS_SidebarCountHead(_item:gfx=null, _colors:dict={}, _colWidth:number=52) layout=true
     (scope
         (var tierKey:str = "_item && _item.tierKey ? _item.tierKey : 'unknown'")
         (var label:str = "_item && _item.label ? _item.label : ''")
@@ -1608,28 +1670,28 @@
         (var pillTextColor:number = "tierTextKey in _colors ? _colors[tierTextKey] : 0xFF0A1018")
     )
     (block
-        (style (width = 52px) (align = "center|middle"))
+        (style (bind width "_colWidth") (height = 20px) (align = "center|middle"))
         (block
             (style
-                (paddingLeft = 4px)
-                (paddingRight = 4px)
+                (bind paddingLeft "_colWidth < 48 ? 2px : 4px")
+                (bind paddingRight "_colWidth < 48 ? 2px : 4px")
                 (height = 17px)
                 (align = "center|middle")
                 (bind backgroundColor "pillColor")
             )
             (tf
                 (class $TextDefaultBold12NM)
-                (style (fontSize = 10) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (bind textColor "pillTextColor"))
+                (style (fontSize = 10) (bind maxWidth "max(28, _colWidth - 4)") (elideMode = true) (marginTextTop = 0px) (marginTextBottom = 0px) (hitTest = false) (bind textColor "pillTextColor"))
                 (bind text "label")
             )
         )
     )
 )
 
-(def element DBBS_SidebarCountVal(_text:str='', _color:number=0xFFFFFFFF) layout=true
+(def element DBBS_SidebarCountVal(_text:str='', _color:number=0xFFFFFFFF, _colWidth:number=52) layout=true
     (tf
         (class $TextDefaultBold12NM)
-        (style (width = 52px) (marginTextTop = 0px) (marginTextBottom = 0px) (textAlign = "center") (hitTest = false) (bind textColor "_color"))
+        (style (bind width "_colWidth") (marginTextTop = 0px) (marginTextBottom = 0px) (textAlign = "center") (hitTest = false) (bind textColor "_color"))
         (bind text "_text")
     )
 )

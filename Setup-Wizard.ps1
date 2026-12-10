@@ -149,7 +149,7 @@ Write-Host '============================================================' -Foreg
 if ($Uninstall) {
     Write-Host '  WOWS Ingame Monitor MOD - Quick Uninstaller' -ForegroundColor Cyan
 } else {
-    Write-Host '  WOWS Ingame Monitor MOD - Quick Installer (v0.4.9)' -ForegroundColor Cyan
+    Write-Host '  WOWS Ingame Monitor MOD - Quick Installer (v0.5.0)' -ForegroundColor Cyan
 }
 Write-Host '============================================================' -ForegroundColor Cyan
 Write-Host ''

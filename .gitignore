@@ -10,6 +10,8 @@ downbad-battle-stats.xml
 downbad-battle-stats.xml.tmp
 *.tmp
 local-backups/
+backups/
+/verify_mod.py
 
 # Game replays & player rosters
 *.wowsreplay
